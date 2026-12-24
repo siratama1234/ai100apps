@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIで作る小さなアプリ100本</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f5f7fb;
+      color: #20283a;
+      font-family: system-ui, sans-serif;
+      line-height: 1.7;
+    }
+    header, main {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 1.25rem;
+    }
+    header { padding-top: 3rem; padding-bottom: 2rem; }
+    h1 { margin: 0 0 .5rem; font-size: clamp(1.8rem, 5vw, 2.8rem); }
+    header p { margin: 0; color: #566178; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+      gap: 1rem;
+      padding-bottom: 3rem;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      padding: 1.5rem;
+      background: #fff;
+      border: 1px solid #dfe5ef;
+      border-radius: 12px;
+    }
+    .genre { margin: 0; color: #425f9f; font-size: .875rem; font-weight: bold; }
+    .card h2 { margin: .4rem 0; font-size: 1.25rem; }
+    .description { flex: 1; margin: 0 0 1rem; color: #566178; }
+    a { color: #2857a6; font-weight: bold; }
+    a:focus-visible { outline: 3px solid #2857a6; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AIで作る小さなアプリ100本</h1>
+    <p>ゲームやツール、実験作を少しずつ作っていくチャレンジ。</p>
+  </header>
+  <main>
+    <div class="cards">
+      <article class="card">
+        <p class="genre">ミニゲーム</p>
+        <h2>反応速度メーター</h2>
+        <p class="description">あなたの反応速度を試すミニゲーム。</p>
+        <a href="apps/001-reaction-meter/">反応速度メーターを見る</a>
+      </article>
+      <article class="card">
+        <p class="genre">インタラクティブトイ</p>
+        <h2>画面から覗く子</h2>
+        <p class="description">画面から覗く子とのふれあいを楽しむトイ。</p>
+        <a href="apps/002-peeking-child/">画面から覗く子を見る</a>
+      </article>
+      <article class="card">
+        <p class="genre">診断シミュレーション</p>
+        <h2>嘘つきセンサー診断</h2>
+        <p class="description">嘘つきセンサーを体験する診断シミュレーション。</p>
+        <a href="apps/003-lie-detector/">嘘つきセンサー診断を見る</a>
+      </article>
+      <article class="card">
+        <p class="genre">討論アプリ</p>
+        <h2>AI三者会議</h2>
+        <p class="description">AIたちの議論を楽しむ討論アプリ。</p>
+        <a href="apps/004-ai-roundtable/">AI三者会議を見る</a>
+      </article>
+      <article class="card">
+        <p class="genre">ロジックパズル</p>
+        <h2>たこ焼きスターバトル</h2>
+        <p class="description">たこ焼きをテーマにしたロジックパズル。</p>
+        <a href="apps/005-takoyaki-star-battle/">たこ焼きスターバトルを見る</a>
+      </article>
+    </div>
+  </main>
+</body>
+</html>
