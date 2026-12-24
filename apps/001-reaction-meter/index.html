@@ -1,12 +1,769 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>反応速度メーター</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>反応速度メーター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+  body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+</style>
+<style>
+  :root{
+    --bg:#dde2e8;
+    --bg2:#c9d0d9;
+    --panel:#f2f4f7;
+    --panel2:#e6eaef;
+    --ink:#171b21;
+    --sub:#5b6572;
+    --line:#c3ccd6;
+    --accent:#0a7d3c;
+    --green:#22c55e;
+    --green-bright:#2ee66b;
+    --red:#e0342c;
+    --amber:#d97706;
+    --cluster:#14171c;
+    --cluster2:#1d2129;
+    --dial-ink:#e8ecf1;
+    --dial-sub:#8b95a5;
+    --shadow:0 18px 40px rgba(20,28,40,.18);
+    --pad-idle:#232830;
+    --pad-idle-ink:#f2f5f8;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0a0c0f;
+      --bg2:#101318;
+      --panel:#15181e;
+      --panel2:#1b1f27;
+      --ink:#eef1f5;
+      --sub:#9aa5b3;
+      --line:#2a303b;
+      --accent:#2ee66b;
+      --shadow:0 18px 44px rgba(0,0,0,.55);
+      --pad-idle:#1d2129;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    font-family:"Zen Kaku Gothic New",system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 520px at 50% -120px, var(--bg2), transparent 70%),
+      var(--bg);
+    min-height:100svh;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:20px 18px 40px}
+  .toprow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .daybadge{
+    font-family:"Chakra Petch",monospace;font-weight:700;letter-spacing:.14em;font-size:.78rem;
+    border:1.5px solid var(--ink);border-radius:999px;padding:6px 12px;
+  }
+  .daybadge span{color:var(--accent)}
+  .soundbtn{
+    font:inherit;font-weight:700;font-size:.85rem;cursor:pointer;
+    background:var(--panel);color:var(--ink);border:1px solid var(--line);
+    border-radius:999px;padding:8px 16px;min-height:40px;
+  }
+  .soundbtn:active{transform:translateY(1px)}
+  h1{
+    margin:18px 0 6px;font-weight:900;line-height:1.15;
+    font-size:clamp(1.9rem,6vw,3.2rem);letter-spacing:.01em;
+  }
+  h1 .go{color:var(--accent)}
+  .lede{margin:0 0 20px;color:var(--sub);font-weight:500;line-height:1.7;max-width:42em}
+  .lede b{color:var(--ink)}
+
+  .layout{display:grid;grid-template-columns:1fr;gap:18px}
+  @media (min-width:900px){
+    .layout{grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);align-items:start}
+  }
+
+  .cluster-card{
+    background:linear-gradient(160deg,var(--cluster2),var(--cluster) 55%);
+    border-radius:26px;padding:18px 18px 20px;box-shadow:var(--shadow);
+    border:1px solid rgba(255,255,255,.06);
+  }
+  .mode-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .mode-label{color:var(--dial-sub);font-size:.8rem;font-weight:700;letter-spacing:.12em}
+  .segmented{display:flex;background:rgba(255,255,255,.07);border-radius:999px;padding:4px;gap:2px}
+  .segmented button{
+    font:inherit;font-weight:700;font-size:.9rem;cursor:pointer;border:0;border-radius:999px;
+    background:transparent;color:var(--dial-sub);padding:8px 16px;min-height:40px;
+    font-family:"Chakra Petch","Zen Kaku Gothic New",sans-serif;
+  }
+  .segmented button[aria-pressed="true"]{background:var(--dial-ink);color:#14171c}
+  .segmented button:disabled{opacity:.45;cursor:default}
+
+  .dial-wrap{position:relative;max-width:460px;margin:2px auto 0}
+  .dial-wrap svg{display:block;width:100%;height:auto}
+  .digital{
+    position:absolute;left:50%;bottom:13%;transform:translateX(-50%);
+    background:#05070a;border:1px solid rgba(255,255,255,.14);border-radius:10px;
+    padding:5px 16px 7px;text-align:center;min-width:44%;
+    box-shadow:inset 0 0 18px rgba(46,230,107,.12);
+  }
+  .digital .ms{
+    font-family:"Chakra Petch",monospace;font-weight:700;color:var(--green-bright);
+    font-size:clamp(1.5rem,7vw,2.1rem);line-height:1;font-variant-numeric:tabular-nums;
+    text-shadow:0 0 14px rgba(46,230,107,.55);
+  }
+  .digital .ms small{font-size:.5em;color:#7ee2a3;letter-spacing:.08em}
+  .digital .rpm{
+    font-family:"Chakra Petch",monospace;color:var(--dial-sub);font-size:.72rem;
+    letter-spacing:.14em;margin-top:3px;font-variant-numeric:tabular-nums;
+  }
+  .lamp-row{display:flex;justify-content:center;gap:14px;margin:10px 0 14px}
+  .lamp{
+    width:26px;height:26px;border-radius:50%;
+    background:#2a2f38;border:2px solid rgba(255,255,255,.14);
+    transition:background .06s, box-shadow .06s;
+  }
+  .lamp.red.on{background:var(--red);box-shadow:0 0 18px rgba(224,52,44,.85)}
+  .lamp.green.on{background:var(--green-bright);box-shadow:0 0 22px rgba(46,230,107,.9)}
+  .lamp.amber.on{background:#f5a623;box-shadow:0 0 18px rgba(245,166,35,.85)}
+
+  #pad{
+    display:block;width:100%;border:0;cursor:pointer;border-radius:20px;
+    padding:26px 18px;min-height:158px;text-align:center;
+    font:inherit;color:var(--pad-idle-ink);background:var(--pad-idle);
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+    user-select:none;-webkit-user-select:none;
+    transition:background .07s,color .07s;
+  }
+  #pad:focus-visible{outline:3px solid var(--green-bright);outline-offset:3px}
+  #pad .pad-main{font-size:clamp(1.7rem,6.5vw,2.4rem);font-weight:900;line-height:1.2;display:block}
+  #pad .pad-sub{margin-top:8px;font-size:.95rem;font-weight:700;opacity:.82;display:block;line-height:1.6}
+  #pad.state-waiting{background:#5c1614;color:#ffd9d6}
+  #pad.state-go{background:var(--green-bright);color:#062b14}
+  #pad.state-go .pad-main{font-family:"Chakra Petch","Zen Kaku Gothic New",sans-serif;letter-spacing:.04em}
+  #pad.state-false{
+    color:#fff3d6;
+    background:repeating-linear-gradient(-45deg,#7a4a08 0 26px,#66400a 26px 52px);
+  }
+  #pad.state-result,#pad.state-done{background:var(--pad-idle)}
+  #pad .rank-title{color:var(--green-bright)}
+  .best-badge{
+    display:inline-block;margin-top:10px;background:var(--amber);color:#231500;
+    font-weight:900;font-size:.82rem;border-radius:999px;padding:4px 14px;
+  }
+  .pad-hint{color:var(--dial-sub);text-align:center;font-size:.82rem;margin:12px 0 0;font-weight:500}
+
+  .side{display:grid;gap:18px}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:22px;
+    padding:20px;box-shadow:0 8px 24px rgba(20,28,40,.07);
+  }
+  .card h2{margin:0 0 14px;font-size:1rem;font-weight:900;letter-spacing:.04em}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stat{background:var(--panel2);border-radius:16px;padding:14px 10px;text-align:center}
+  .stat .k{font-family:"Chakra Petch",monospace;font-size:.68rem;font-weight:700;letter-spacing:.16em;color:var(--sub)}
+  .stat .v{font-family:"Chakra Petch",monospace;font-weight:700;font-size:1.45rem;line-height:1.25;font-variant-numeric:tabular-nums}
+  .stat .v small{font-size:.55em;color:var(--sub)}
+  .stat .v.empty{color:var(--sub)}
+
+  .history{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .history li{display:grid;grid-template-columns:2.2em 1fr 4.6em;align-items:center;gap:10px;font-weight:700}
+  .history .round{font-family:"Chakra Petch",monospace;color:var(--sub);font-size:.85rem}
+  .history .bar-track{height:16px;background:var(--panel2);border-radius:999px;overflow:hidden}
+  .history .bar{height:100%;border-radius:999px;background:var(--green);transition:width .45s ease}
+  .history .bar.slow{background:var(--amber)}
+  .history .bar.very-slow{background:var(--red)}
+  .history .bar.redzone{background:linear-gradient(90deg,var(--green),#f5a623,var(--red))}
+  .history .val{font-family:"Chakra Petch",monospace;text-align:right;font-variant-numeric:tabular-nums}
+  .history .val small{color:var(--sub);font-size:.7em}
+  .history li.pending{opacity:.45}
+  .history li.pending .val{color:var(--sub)}
+  .history li.is-best .val{color:var(--accent)}
+  .false-note{margin:12px 0 0;color:var(--sub);font-size:.85rem;font-weight:500}
+  .false-note b{color:var(--amber)}
+
+  .summary{display:none}
+  .summary.show{display:block}
+  .summary .avg-line{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .summary .avg{font-family:"Chakra Petch",monospace;font-weight:700;font-size:2.6rem;line-height:1;font-variant-numeric:tabular-nums}
+  .summary .avg small{font-size:.4em;color:var(--sub)}
+  .summary .rank{font-weight:900;font-size:1.15rem;color:var(--accent)}
+  .summary p{margin:10px 0 0;color:var(--sub);line-height:1.7;font-weight:500}
+  .summary .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .btn{
+    font:inherit;font-weight:700;cursor:pointer;border-radius:999px;padding:10px 20px;min-height:44px;
+    border:1px solid var(--line);background:var(--panel2);color:var(--ink);
+  }
+  .btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .btn:active{transform:translateY(1px)}
+
+  .rank-table{list-style:none;margin:0;padding:0;display:grid;gap:0}
+  .rank-table li{
+    display:flex;justify-content:space-between;gap:12px;padding:9px 2px;
+    border-bottom:1px dashed var(--line);font-weight:700;font-size:.92rem;
+  }
+  .rank-table li:last-child{border-bottom:0}
+  .rank-table .range{font-family:"Chakra Petch",monospace;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .rank-table .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:baseline}
+
+  .note{margin:22px 2px 0;color:var(--sub);font-size:.83rem;line-height:1.8;font-weight:500}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media (prefers-reduced-motion: reduce){
+    .history .bar{transition:none}
+  }
+</style>
 </head>
 <body>
-  <h1>反応速度メーター</h1>
-  <p>準備中</p>
+<div class="wrap">
+  <div class="toprow">
+    <div class="daybadge">毎日ひとつ <span>DAY 01</span></div>
+    <button class="soundbtn" id="soundBtn" type="button" aria-pressed="true">音 ON</button>
+  </div>
+
+  <h1><span class="go">緑</span>になった瞬間、踏め。</h1>
+  <p class="lede">信号が赤から緑に変わったら、できるだけ速くタップ。速いほどタコメーターの針は<b>レッドゾーン</b>へ跳ね上がります。緑の瞬間から針は落ちていくので、落ちきる前に叩き止めてください。</p>
+
+  <div class="layout">
+    <section class="cluster-card" aria-label="反応速度テスト">
+      <div class="mode-row">
+        <span class="mode-label">MODE</span>
+        <div class="segmented" role="group" aria-label="回数モード">
+          <button type="button" data-mode="1" aria-pressed="false">1回勝負</button>
+          <button type="button" data-mode="5" aria-pressed="true">5回平均</button>
+          <button type="button" data-mode="10" aria-pressed="false">10回平均</button>
+        </div>
+      </div>
+
+      <div class="dial-wrap" aria-hidden="true">
+        <svg viewBox="0 0 400 400" role="img" aria-label="タコメーター">
+          <defs>
+            <radialGradient id="face" cx="50%" cy="42%" r="72%">
+              <stop offset="0%" stop-color="#232833"/>
+              <stop offset="70%" stop-color="#161a21"/>
+              <stop offset="100%" stop-color="#0d1015"/>
+            </radialGradient>
+          </defs>
+          <circle cx="200" cy="200" r="188" fill="url(#face)" stroke="rgba(255,255,255,.10)" stroke-width="2"/>
+          <circle cx="200" cy="200" r="172" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="1"/>
+          <g id="redArc"></g>
+          <g id="ticks"></g>
+          <g id="numbers"></g>
+          <text x="200" y="150" text-anchor="middle" fill="#8b95a5" font-family="Chakra Petch, monospace" font-size="15" letter-spacing="3">REACTION</text>
+          <text x="200" y="172" text-anchor="middle" fill="#5d6775" font-family="Chakra Petch, monospace" font-size="12" letter-spacing="2">x1000 r/min</text>
+          <g id="needle">
+            <polygon points="196.5,222 203.5,222 201.2,66 198.8,66" fill="#e0342c"/>
+            <polygon points="196.5,222 200,222 200,66 198.8,66" fill="#ff6b63"/>
+          </g>
+          <circle cx="200" cy="200" r="17" fill="#2b313c" stroke="rgba(255,255,255,.22)" stroke-width="2"/>
+          <circle cx="200" cy="200" r="6" fill="#11141a"/>
+        </svg>
+        <div class="digital">
+          <div class="ms" id="digitalMs">--- <small>ms</small></div>
+          <div class="rpm" id="digitalRpm">IDLE</div>
+        </div>
+      </div>
+
+      <div class="lamp-row" aria-hidden="true">
+        <div class="lamp red" id="lampRed"></div>
+        <div class="lamp amber" id="lampAmber"></div>
+        <div class="lamp green" id="lampGreen"></div>
+      </div>
+
+      <button id="pad" type="button" class="state-idle">
+        <span class="pad-main" id="padMain">タップでスタート</span>
+        <span class="pad-sub" id="padSub">赤い間は待つ。緑になったら即タップ</span>
+        <span id="padBadge"></span>
+      </button>
+      <p class="pad-hint">パソコンではスペースキーでも叩けます</p>
+      <p class="sr-only" aria-live="polite" id="live"></p>
+    </section>
+
+    <div class="side">
+      <section class="card summary" id="summary" aria-label="結果まとめ">
+        <h2 id="summaryTitle">5回の平均</h2>
+        <div class="avg-line">
+          <span class="avg" id="summaryAvg">---<small> ms</small></span>
+          <span class="rank" id="summaryRank"></span>
+        </div>
+        <p id="summaryDetail"></p>
+        <div class="actions">
+          <button class="btn primary" id="againBtn" type="button">もう一セット</button>
+          <button class="btn" id="copyBtn" type="button">結果をコピー</button>
+        </div>
+      </section>
+
+      <section class="card" aria-label="記録">
+        <h2>記録</h2>
+        <div class="stats">
+          <div class="stat"><div class="k">BEST</div><div class="v empty" id="statBest">---</div></div>
+          <div class="stat"><div class="k">AVERAGE</div><div class="v empty" id="statAvg">---</div></div>
+          <div class="stat"><div class="k">ROUND</div><div class="v" id="statRound">0<small> / 5</small></div></div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="各回のタイム">
+        <h2>各回のタイム</h2>
+        <ol class="history" id="history"></ol>
+        <p class="false-note" id="falseNote" hidden>フライング <b id="falseCount">0</b> 回（回数には数えていません）</p>
+        <div class="actions" style="margin-top:14px">
+          <button class="btn" id="resetBtn" type="button">リセット</button>
+        </div>
+      </section>
+
+      <section class="card" aria-label="ランク表">
+        <h2>ランク表</h2>
+        <ul class="rank-table">
+          <li><span><span class="dot" style="background:#e0342c"></span>レッドゾーン</span><span class="range">〜150 ms</span></li>
+          <li><span><span class="dot" style="background:#f97316"></span>スポーツカー級</span><span class="range">151–190 ms</span></li>
+          <li><span><span class="dot" style="background:#f5a623"></span>きびきび</span><span class="range">191–230 ms</span></li>
+          <li><span><span class="dot" style="background:#22c55e"></span>標準装備</span><span class="range">231–270 ms</span></li>
+          <li><span><span class="dot" style="background:#38bdf8"></span>ゆったりクルージング</span><span class="range">271–330 ms</span></li>
+          <li><span><span class="dot" style="background:#94a3b8"></span>エコモード</span><span class="range">331–450 ms</span></li>
+          <li><span><span class="dot" style="background:#64748b"></span>エンスト寸前</span><span class="range">451 ms〜</span></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <p class="note">目安として、人の視覚反応はだいたい250ms前後と言われます。ここでの計測には端末の画面表示やタッチの遅延も含まれるので、絶対値より「自分のベスト更新」を楽しむのがおすすめです。記録はこの画面を開いている間だけ残ります。</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- dial construction ----------
+  var CX = 200, CY = 200;
+  function angleForRpm(rpm){ return -120 + (rpm / 9000) * 240; }
+  function polar(r, angleDeg){
+    var rad = (angleDeg - 90) * Math.PI / 180;
+    return [CX + r * Math.cos(rad), CY + r * Math.sin(rad)];
+  }
+  var NS = "http://www.w3.org/2000/svg";
+  function el(name, attrs){
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  // red zone arc 7000-9000
+  (function(){
+    var r = 158, a1 = angleForRpm(7000), a2 = angleForRpm(9000);
+    var p1 = polar(r, a1), p2 = polar(r, a2);
+    var path = el("path", {
+      d: "M " + p1[0] + " " + p1[1] + " A " + r + " " + r + " 0 0 1 " + p2[0] + " " + p2[1],
+      fill: "none", stroke: "#e0342c", "stroke-width": 10, "stroke-linecap": "round", opacity: ".9"
+    });
+    document.getElementById("redArc").appendChild(path);
+  })();
+  (function(){
+    var ticks = document.getElementById("ticks");
+    var numbers = document.getElementById("numbers");
+    for (var rpm = 0; rpm <= 9000; rpm += 500){
+      var major = rpm % 1000 === 0;
+      var a = angleForRpm(rpm);
+      var outer = polar(166, a);
+      var inner = polar(major ? 140 : 152, a);
+      ticks.appendChild(el("line", {
+        x1: inner[0], y1: inner[1], x2: outer[0], y2: outer[1],
+        stroke: rpm >= 7000 ? "#ff6b63" : "#cfd6df",
+        "stroke-width": major ? 4 : 2, "stroke-linecap": "round",
+        opacity: major ? 1 : .55
+      }));
+      if (major){
+        var pos = polar(116, a);
+        var t = el("text", {
+          x: pos[0], y: pos[1], "text-anchor": "middle", "dominant-baseline": "central",
+          fill: rpm >= 7000 ? "#ff8a83" : "#e8ecf1",
+          "font-family": "Chakra Petch, monospace", "font-size": 27, "font-weight": 700
+        });
+        t.textContent = String(rpm / 1000);
+        numbers.appendChild(t);
+      }
+    }
+  })();
+
+  // ---------- mapping ms -> rpm ----------
+  var POINTS = [[100,9200],[150,8000],[200,6600],[250,5300],[300,4200],[350,3400],[400,2700],[500,1600],[650,800],[900,150],[1200,0]];
+  function msToRpm(ms){
+    if (ms <= POINTS[0][0]) return POINTS[0][1];
+    for (var i = 1; i < POINTS.length; i++){
+      if (ms <= POINTS[i][0]){
+        var x0 = POINTS[i-1][0], y0 = POINTS[i-1][1], x1 = POINTS[i][0], y1 = POINTS[i][1];
+        return y0 + (y1 - y0) * (ms - x0) / (x1 - x0);
+      }
+    }
+    return 0;
+  }
+  function rankFor(ms){
+    if (ms <= 150) return {title:"レッドゾーン", comment:"人間離れした反応。針が振り切れています。"};
+    if (ms <= 190) return {title:"スポーツカー級", comment:"かなり速い。ゲーマーや競技勢の領域です。"};
+    if (ms <= 230) return {title:"きびきび", comment:"平均よりはっきり速い反応です。"};
+    if (ms <= 270) return {title:"標準装備", comment:"だいたい平均ど真ん中。安定した反応です。"};
+    if (ms <= 330) return {title:"ゆったりクルージング", comment:"少しのんびり。集中すると一気に縮みます。"};
+    if (ms <= 450) return {title:"エコモード", comment:"省エネ運転中。画面をじっと見てリベンジを。"};
+    return {title:"エンスト寸前", comment:"一瞬よそ見しましたね。もう一度どうぞ。"};
+  }
+
+  // ---------- state ----------
+  var state = "idle"; // idle | waiting | go | result | false | done
+  var mode = 5;
+  var results = [];
+  var falseStarts = 0;
+  var bestEver = null;
+  var goTime = 0;
+  var waitTimer = null;
+  var lastMs = null;
+  var soundOn = true;
+
+  var pad = document.getElementById("pad");
+  var padMain = document.getElementById("padMain");
+  var padSub = document.getElementById("padSub");
+  var padBadge = document.getElementById("padBadge");
+  var digitalMs = document.getElementById("digitalMs");
+  var digitalRpm = document.getElementById("digitalRpm");
+  var needle = document.getElementById("needle");
+  var lampRed = document.getElementById("lampRed");
+  var lampAmber = document.getElementById("lampAmber");
+  var lampGreen = document.getElementById("lampGreen");
+  var live = document.getElementById("live");
+  var historyEl = document.getElementById("history");
+  var summaryEl = document.getElementById("summary");
+
+  // ---------- sound (synthesized engine) ----------
+  var audioCtx = null;
+  function ensureAudio(){
+    if (!soundOn) return null;
+    try {
+      if (!audioCtx){
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    } catch (e) {
+      return null; // audio must never break the game
+    }
+  }
+  function engineRev(rpm, dur){
+    var ctx = ensureAudio();
+    if (!ctx) return;
+    var t = ctx.currentTime;
+    var peak = 55 + (rpm / 9200) * 300;
+    var osc = ctx.createOscillator(); osc.type = "sawtooth";
+    var osc2 = ctx.createOscillator(); osc2.type = "square";
+    var filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.Q.value = 2;
+    var gain = ctx.createGain();
+    osc.frequency.setValueAtTime(58, t);
+    osc.frequency.exponentialRampToValueAtTime(peak, t + dur * 0.45);
+    osc.frequency.exponentialRampToValueAtTime(70, t + dur);
+    osc2.frequency.setValueAtTime(29, t);
+    osc2.frequency.exponentialRampToValueAtTime(peak / 2, t + dur * 0.45);
+    osc2.frequency.exponentialRampToValueAtTime(35, t + dur);
+    filter.frequency.setValueAtTime(500, t);
+    filter.frequency.exponentialRampToValueAtTime(500 + rpm * 0.28, t + dur * 0.45);
+    filter.frequency.exponentialRampToValueAtTime(420, t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.12, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(filter); osc2.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    osc.start(t); osc2.start(t); osc.stop(t + dur + 0.05); osc2.stop(t + dur + 0.05);
+  }
+  function stallSound(){
+    var ctx = ensureAudio();
+    if (!ctx) return;
+    var t = ctx.currentTime;
+    var osc = ctx.createOscillator(); osc.type = "sawtooth";
+    var gain = ctx.createGain();
+    var filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 600;
+    osc.frequency.setValueAtTime(150, t);
+    osc.frequency.exponentialRampToValueAtTime(34, t + 0.45);
+    gain.gain.setValueAtTime(0.1, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.55);
+  }
+
+  // ---------- rendering ----------
+  function setLamps(r, a, g){
+    lampRed.className = "lamp red" + (r ? " on" : "");
+    lampAmber.className = "lamp amber" + (a ? " on" : "");
+    lampGreen.className = "lamp green" + (g ? " on" : "");
+  }
+  function setPad(cls, main, sub, badgeHtml){
+    pad.className = cls;
+    padMain.innerHTML = main;
+    padSub.textContent = sub;
+    padBadge.innerHTML = badgeHtml || "";
+  }
+  function fmt(v){ return v == null ? "---" : String(Math.round(v)); }
+  function renderStats(){
+    var best = results.length ? Math.min.apply(null, results) : null;
+    var avg = results.length ? results.reduce(function(s,v){return s+v;},0) / results.length : null;
+    var bEl = document.getElementById("statBest");
+    var aEl = document.getElementById("statAvg");
+    bEl.innerHTML = best == null ? "---" : fmt(best) + "<small> ms</small>";
+    bEl.className = "v" + (best == null ? " empty" : "");
+    aEl.innerHTML = avg == null ? "---" : fmt(avg) + "<small> ms</small>";
+    aEl.className = "v" + (avg == null ? " empty" : "");
+    document.getElementById("statRound").innerHTML =
+      results.length + "<small> / " + mode + "</small>";
+    document.getElementById("falseNote").hidden = falseStarts === 0;
+    document.getElementById("falseCount").textContent = String(falseStarts);
+  }
+  function renderHistory(){
+    historyEl.innerHTML = "";
+    var best = results.length ? Math.min.apply(null, results) : null;
+    for (var i = 0; i < mode; i++){
+      var li = document.createElement("li");
+      var ms = results[i];
+      if (ms == null){
+        li.className = "pending";
+        li.innerHTML = '<span class="round">' + (i+1) + '</span>' +
+          '<span class="bar-track"></span><span class="val">---</span>';
+      } else {
+        if (ms === best && results.length > 1) li.className = "is-best";
+        var width = Math.max(6, Math.min(100, (520 - ms) / 420 * 100));
+        var cls = ms <= 150 ? "bar redzone" : ms <= 270 ? "bar" : ms <= 400 ? "bar slow" : "bar very-slow";
+        li.innerHTML = '<span class="round">' + (i+1) + '</span>' +
+          '<span class="bar-track"><span class="' + cls + '" style="display:block;width:' + width + '%"></span></span>' +
+          '<span class="val">' + Math.round(ms) + '<small> ms</small></span>';
+      }
+      historyEl.appendChild(li);
+    }
+  }
+  function renderAll(){ renderStats(); renderHistory(); }
+  function setModeButtonsEnabled(enabled){
+    var btns = document.querySelectorAll(".segmented button");
+    for (var i = 0; i < btns.length; i++) btns[i].disabled = !enabled;
+  }
+
+  // ---------- game flow ----------
+  function startRound(){
+    ensureAudio();
+    state = "waiting";
+    setModeButtonsEnabled(false);
+    summaryEl.className = "card summary";
+    setLamps(true, false, false);
+    setPad("state-waiting", "待て…", "緑になった瞬間にタップ。早すぎるとフライング");
+    digitalMs.innerHTML = "••• <small>ms</small>";
+    digitalRpm.textContent = "LAUNCH CONTROL";
+    engineRev(3200, 0.55);
+    var wait = 1400 + Math.random() * 3200;
+    waitTimer = setTimeout(function(){
+      // paint green, then stamp the start time on the next frame
+      state = "go";
+      setLamps(false, false, true);
+      setPad("state-go", "GO!", "タップ！");
+      requestAnimationFrame(function(ts){
+        goTime = ts;
+      });
+      goTime = performance.now();
+    }, wait);
+  }
+  function falseStart(){
+    clearTimeout(waitTimer);
+    state = "false";
+    setModeButtonsEnabled(true);
+    falseStarts++;
+    setLamps(false, true, false);
+    setPad("state-false", "フライング！", "緑になる前に叩きました。タップでもう一度");
+    digitalMs.innerHTML = "--- <small>ms</small>";
+    digitalRpm.textContent = "STALL";
+    live.textContent = "フライングです。タップでもう一度挑戦できます。";
+    stallSound();
+    renderAll();
+  }
+  function recordTap(now){
+    var ms = Math.max(1, now - goTime);
+    lastMs = ms;
+    results.push(ms);
+    var rank = rankFor(ms);
+    var rpm = msToRpm(ms);
+    var isBest = bestEver == null || ms < bestEver;
+    if (isBest) bestEver = ms;
+    setLamps(false, false, true);
+    digitalMs.innerHTML = Math.round(ms) + " <small>ms</small>";
+    digitalRpm.textContent = Math.round(rpm).toLocaleString("ja-JP") + " r/min";
+    engineRev(rpm, 0.85);
+    live.textContent = Math.round(ms) + "ミリ秒。" + rank.title + "。" + rank.comment;
+
+    if (results.length >= mode){
+      state = "done";
+      setModeButtonsEnabled(true);
+      setPad("state-done",
+        Math.round(ms) + ' ms <span class="rank-title">' + rank.title + "</span>",
+        "セット完了。タップでもう一セット",
+        isBest && results.length > 1 ? '<span class="best-badge">自己ベスト更新</span>' : "");
+      showSummary();
+    } else {
+      state = "result";
+      setModeButtonsEnabled(true);
+      setPad("state-result",
+        Math.round(ms) + ' ms <span class="rank-title">' + rank.title + "</span>",
+        rank.comment + "　タップで次へ（" + (results.length + 1) + " / " + mode + "）",
+        isBest && results.length > 1 ? '<span class="best-badge">自己ベスト更新</span>' : "");
+    }
+    renderAll();
+  }
+  function showSummary(){
+    var avg = results.reduce(function(s,v){return s+v;},0) / results.length;
+    var best = Math.min.apply(null, results);
+    var worst = Math.max.apply(null, results);
+    var rank = rankFor(avg);
+    document.getElementById("summaryTitle").textContent =
+      mode === 1 ? "1回勝負の結果" : mode + "回の平均";
+    document.getElementById("summaryAvg").innerHTML = Math.round(avg) + "<small> ms</small>";
+    document.getElementById("summaryRank").textContent = rank.title;
+    document.getElementById("summaryDetail").textContent =
+      rank.comment + (mode > 1
+        ? " ベスト " + Math.round(best) + "ms、ばらつきは " + Math.round(worst - best) + "ms でした。"
+        : "");
+    summaryEl.className = "card summary show";
+  }
+  function resetSeries(keepBest){
+    clearTimeout(waitTimer);
+    state = "idle";
+    results = [];
+    falseStarts = 0;
+    lastMs = null;
+    if (!keepBest) bestEver = null;
+    setModeButtonsEnabled(true);
+    setLamps(false, false, false);
+    setPad("state-idle", "タップでスタート", "赤い間は待つ。緑になったら即タップ");
+    digitalMs.innerHTML = "--- <small>ms</small>";
+    digitalRpm.textContent = "IDLE";
+    summaryEl.className = "card summary";
+    renderAll();
+  }
+
+  var lastTapAt = -10000;
+  function handleTap(now){
+    // Guard against double-taps skipping past the result / false-start screen.
+    // Blocked taps extend the guard, so a burst of taps counts as one.
+    if (now - lastTapAt < 500){ lastTapAt = now; return; }
+    lastTapAt = now;
+    if (state === "idle" || state === "result" || state === "false"){
+      startRound();
+    } else if (state === "done"){
+      results = []; falseStarts = 0;
+      renderAll();
+      startRound();
+    } else if (state === "waiting"){
+      falseStart();
+    } else if (state === "go"){
+      recordTap(now);
+    }
+  }
+
+  var lastPointerAt = -10000;
+  pad.addEventListener("pointerdown", function(e){
+    e.preventDefault();
+    lastPointerAt = performance.now();
+    handleTap(lastPointerAt);
+  });
+  // Fallback for environments that deliver click without pointerdown
+  // (and for keyboard Enter on the focused pad).
+  pad.addEventListener("click", function(){
+    if (performance.now() - lastPointerAt < 1000) return;
+    handleTap(performance.now());
+  });
+  pad.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  document.addEventListener("keydown", function(e){
+    if (e.code !== "Space" || e.repeat) return;
+    var t = e.target;
+    if (t && t !== document.body && t !== pad && (t.tagName === "BUTTON" || t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    e.preventDefault();
+    handleTap(performance.now());
+  });
+
+  // ---------- controls ----------
+  var modeBtns = document.querySelectorAll(".segmented button");
+  for (var i = 0; i < modeBtns.length; i++){
+    (function(btn){
+      btn.addEventListener("click", function(){
+        mode = parseInt(btn.getAttribute("data-mode"), 10);
+        for (var j = 0; j < modeBtns.length; j++){
+          modeBtns[j].setAttribute("aria-pressed", modeBtns[j] === btn ? "true" : "false");
+        }
+        resetSeries(true);
+      });
+    })(modeBtns[i]);
+  }
+  document.getElementById("resetBtn").addEventListener("click", function(){ resetSeries(false); });
+  document.getElementById("againBtn").addEventListener("click", function(){
+    results = []; falseStarts = 0; renderAll(); startRound();
+    pad.focus({preventScroll:true});
+  });
+  var copyBtn = document.getElementById("copyBtn");
+  copyBtn.addEventListener("click", function(){
+    if (!results.length) return;
+    var avg = results.reduce(function(s,v){return s+v;},0) / results.length;
+    var best = Math.min.apply(null, results);
+    var text = "反応速度メーター：" +
+      (mode === 1 ? Math.round(results[0]) + "ms" :
+        mode + "回平均 " + Math.round(avg) + "ms（ベスト " + Math.round(best) + "ms）") +
+      " ランク「" + rankFor(avg).title + "」";
+    function done(){
+      copyBtn.textContent = "コピーしました";
+      setTimeout(function(){ copyBtn.textContent = "結果をコピー"; }, 1800);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, function(){ fallback(); });
+    } else fallback();
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch(e){}
+      document.body.removeChild(ta);
+    }
+  });
+  var soundBtn = document.getElementById("soundBtn");
+  soundBtn.addEventListener("click", function(){
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? "音 ON" : "音 OFF";
+    soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false");
+    if (soundOn) ensureAudio();
+  });
+
+  // ---------- needle animation ----------
+  var needleRpm = 900, needleVel = 0;
+  function animate(ts){
+    var target, stiff, damp;
+    if (state === "waiting"){
+      target = 3200 + Math.sin(ts / 47) * 130 + Math.sin(ts / 13) * 45;
+      stiff = 0.055; damp = 0.80;
+    } else if (state === "go"){
+      var elapsed = Math.max(0, performance.now() - goTime);
+      target = msToRpm(elapsed);
+      stiff = 0.42; damp = 0.55;
+      digitalMs.innerHTML = Math.round(elapsed) + " <small>ms</small>";
+      digitalRpm.textContent = Math.round(target).toLocaleString("ja-JP") + " r/min";
+    } else if (state === "result" || state === "done"){
+      target = msToRpm(lastMs || 300);
+      stiff = 0.085; damp = 0.78;
+    } else if (state === "false"){
+      target = 0; stiff = 0.09; damp = 0.80;
+    } else {
+      target = 900 + Math.sin(ts / 620) * 55 + Math.sin(ts / 171) * 18;
+      stiff = 0.045; damp = 0.82;
+    }
+    needleVel += (target - needleRpm) * stiff;
+    needleVel *= damp;
+    needleRpm += needleVel;
+    if (needleRpm < 0) needleRpm = 0;
+    if (needleRpm > 9400) needleRpm = 9400;
+    needle.setAttribute("transform", "rotate(" + angleForRpm(needleRpm).toFixed(2) + " 200 200)");
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+
+  renderAll();
+})();
+</script>
 </body>
 </html>

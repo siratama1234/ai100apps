@@ -1,12 +1,825 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI三者会議</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>AI三者会議 — その議題、3ラウンドで決着</title>
+<style>
+  button, input { min-height: 2.25rem; font: inherit; }
+  body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+
+  :root{
+    --bg:#dcefff; --bg2:#fff3d6; --card:#ffffff; --ink:#22304a; --sub:#5b6b87;
+    --line:#d7e3f2; --bubble:#ffffff; --table:#f2b879; --table-edge:#d98e4a;
+    --blue:#2f7fe0; --blue-soft:#e3f0fd; --orange:#f07d1a; --orange-soft:#fdeeda;
+    --green:#1fa36b; --green-soft:#e0f5ea; --accent:#ffcf3f; --shadow:0 10px 28px rgba(34,64,110,.16);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101c30; --bg2:#1a2440; --card:#1c2a44; --ink:#eef4ff; --sub:#a9bcd8;
+      --line:#31456a; --bubble:#24365a; --table:#8a5a33; --table-edge:#6e4525;
+      --blue:#5ea8f5; --blue-soft:#1d3557; --orange:#ffa04d; --orange-soft:#4a3018;
+      --green:#3ecf8e; --green-soft:#173d2c; --accent:#ffcf3f; --shadow:0 10px 28px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; color:var(--ink);
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif;
+    background:
+      radial-gradient(560px 300px at 12% -60px, var(--bg2), transparent 70%),
+      radial-gradient(640px 340px at 95% 0, var(--bg2), transparent 65%),
+      linear-gradient(180deg,var(--bg),var(--bg) 60%,var(--bg2));
+    min-height:100vh;
+  }
+  main{max-width:760px;margin:0 auto;padding:14px 14px 44px}
+  .howto{
+    display:flex;gap:10px;align-items:flex-start;background:var(--card);border:2px solid var(--line);
+    border-radius:18px;padding:12px 14px;box-shadow:var(--shadow);font-weight:700;line-height:1.55;font-size:15px;
+  }
+  .howto .mark{
+    flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#5c4300;
+    display:grid;place-items:center;font-weight:800;font-size:17px;margin-top:1px;
+  }
+  .howto small{display:block;color:var(--sub);font-weight:500;font-size:12.5px;margin-top:2px}
+
+  /* ---------- stage ---------- */
+  .stage{
+    margin-top:14px;background:var(--card);border:2px solid var(--line);border-radius:24px;
+    box-shadow:var(--shadow);padding:14px 14px 16px;position:relative;overflow:hidden;
+  }
+  .stage::before,.stage::after{content:"";position:absolute;border-radius:50%;opacity:.5;pointer-events:none}
+  .stage::before{width:150px;height:150px;background:var(--blue-soft);top:-80px;right:-50px}
+  .stage::after{width:110px;height:110px;background:var(--orange-soft);bottom:-60px;left:-40px}
+  .stage > *{position:relative;z-index:1}
+  .topicbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .topicbar .label{font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--sub)}
+  .topicbar .topic{font-weight:800;font-size:17px;line-height:1.4;overflow-wrap:anywhere}
+  .rounds{margin-left:auto;display:flex;gap:5px;align-items:center}
+  .rounds .dot{
+    width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--card);
+    display:grid;place-items:center;font-size:12px;font-weight:800;color:var(--sub);transition:all .3s;
+  }
+  .rounds .dot.now{background:var(--accent);border-color:#e0a800;color:#5c4300;transform:scale(1.15)}
+  .rounds .dot.done{background:var(--green);border-color:var(--green);color:#fff}
+  .roundname{font-size:12.5px;font-weight:800;color:var(--sub);margin-top:4px;min-height:18px}
+
+  .bubblewrap{margin-top:10px;min-height:104px;display:flex;flex-direction:column;justify-content:flex-start}
+  .eventbanner{
+    align-self:center;background:#e63946;color:#fff;font-weight:800;font-size:13px;
+    padding:4px 14px;border-radius:999px;margin-bottom:8px;letter-spacing:.06em;
+    animation:bannerpop .35s cubic-bezier(.2,1.6,.4,1);
+  }
+  @keyframes bannerpop{from{transform:scale(.5) rotate(-4deg);opacity:0}to{transform:scale(1) rotate(-2deg);opacity:1}}
+  .bubble{
+    background:var(--bubble);border:2.5px solid var(--line);border-radius:20px;padding:13px 16px;
+    font-size:17px;font-weight:700;line-height:1.65;position:relative;cursor:pointer;min-height:78px;
+    transition:border-color .25s;overflow-wrap:anywhere;
+  }
+  .bubble::after{
+    content:"";position:absolute;bottom:-13px;left:var(--tail,50%);transform:translateX(-50%) rotate(45deg);
+    width:18px;height:18px;background:var(--bubble);border-right:2.5px solid var(--line);border-bottom:2.5px solid var(--line);
+    transition:left .35s ease,border-color .25s;
+  }
+  .bubble .speaker{font-size:12.5px;font-weight:800;margin-bottom:3px;letter-spacing:.04em}
+  .bubble .caret{display:inline-block;width:9px;height:1em;background:var(--accent);vertical-align:-2px;margin-left:2px;animation:blink .7s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .bubble .tap-hint{font-size:11px;color:var(--sub);font-weight:500;text-align:right;margin-top:4px}
+
+  .chars{display:flex;justify-content:space-around;align-items:flex-end;margin-top:22px;padding:0 2px}
+  .char{display:flex;flex-direction:column;align-items:center;width:31%;text-align:center}
+  .facewrap{position:relative;width:84px;height:84px}
+  .char.speaking .facewrap{animation:bounce .42s ease-in-out infinite alternate}
+  .char.celebrate .facewrap{animation:jump .45s cubic-bezier(.2,1.8,.4,1) 3}
+  @keyframes bounce{from{transform:translateY(0) rotate(-1.5deg)}to{transform:translateY(-9px) rotate(1.5deg)}}
+  @keyframes jump{0%{transform:translateY(0)}45%{transform:translateY(-20px) scale(1.06)}100%{transform:translateY(0)}}
+  .char.dim .facewrap{filter:saturate(.45);opacity:.75}
+  .face{position:absolute;inset:0;border-radius:50%;border:3px solid rgba(0,0,0,.08);overflow:hidden}
+  .face .hair{position:absolute;left:-6%;right:-6%;top:-8%;height:46%;border-radius:50%}
+  .face .eye{position:absolute;top:47%;width:8px;height:11px;border-radius:50%;background:#26314a;transition:all .2s}
+  .face .eye.l{left:29%}.face .eye.r{right:29%}
+  .face .blush{position:absolute;top:60%;width:15px;height:9px;border-radius:50%;background:rgba(255,120,140,.5)}
+  .face .blush.l{left:13%}.face .blush.r{right:13%}
+  .face .mouth{position:absolute;left:50%;top:63%;transform:translateX(-50%);width:17px;height:10px;border:3px solid #26314a;border-top:none;border-left-color:transparent;border-right-color:transparent;border-radius:0 0 14px 14px}
+  .char.speaking .mouth{animation:talk .22s ease-in-out infinite alternate}
+  @keyframes talk{from{height:4px}to{height:13px;background:#8c3b46;border-color:#26314a}}
+  /* ロジ子 */
+  .face.rojiko{background:#ffe3c2}.face.rojiko .hair{background:var(--blue);height:52%}
+  .face.rojiko .glasses{position:absolute;top:37%;left:13%;right:13%;height:31%}
+  .face.rojiko .glasses::before,.face.rojiko .glasses::after{
+    content:"";position:absolute;top:0;width:40%;height:100%;border:3px solid #26314a;border-radius:50%;background:rgba(255,255,255,.18)}
+  .face.rojiko .glasses::before{left:0}.face.rojiko .glasses::after{right:0}
+  .face.rojiko .glasses i{position:absolute;left:50%;top:34%;width:18%;height:3px;background:#26314a;transform:translateX(-50%)}
+  .face.rojiko .eye{top:47%}
+  /* ノリスケ */
+  .face.norisuke{background:#ffe9c9}.face.norisuke .hair{background:var(--orange);height:34%;top:-14%}
+  .face.norisuke .tuft{position:absolute;top:-4px;left:50%;width:12px;height:22px;background:var(--orange);border-radius:8px;transform:translateX(-50%) rotate(14deg)}
+  .face.norisuke .mouth{width:24px;height:14px;background:#8c3b46;border:3px solid #26314a;border-radius:4px 4px 16px 16px}
+  .face.norisuke .brow{position:absolute;top:36%;width:16px;height:4px;border-radius:3px;background:#26314a}
+  .face.norisuke .brow.l{left:23%;transform:rotate(-14deg)}.face.norisuke .brow.r{right:23%;transform:rotate(14deg)}
+  /* シンパイ */
+  .face.shinpai{background:#e6f4e2}.face.shinpai .hair{background:var(--green);height:40%}
+  .face.shinpai .brow{position:absolute;top:40%;width:16px;height:4px;border-radius:3px;background:#26314a}
+  .face.shinpai .brow.l{left:23%;transform:rotate(-22deg)}.face.shinpai .brow.r{right:23%;transform:rotate(22deg)}
+  .face.shinpai .mouth{width:16px;height:8px;border:3px solid #26314a;border-bottom:none;border-left-color:transparent;border-right-color:transparent;border-radius:14px 14px 0 0;top:68%}
+  .sweat{position:absolute;top:6px;right:-2px;width:13px;height:17px;background:#57b6f0;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;transform:rotate(18deg);opacity:0}
+  .char.speaking .sweat,.char.worried .sweat{opacity:1;animation:sweatdrop 1s ease-in infinite}
+  @keyframes sweatdrop{0%{transform:translateY(0) rotate(18deg)}70%{transform:translateY(12px) rotate(18deg);opacity:1}100%{transform:translateY(16px) rotate(18deg);opacity:0}}
+  .nametag{margin-top:7px;font-weight:800;font-size:15px;line-height:1.25}
+  .stance{font-size:11.5px;font-weight:800;padding:2px 10px;border-radius:999px;margin-top:3px;color:#fff}
+  .stance.rojiko{background:var(--blue)}.stance.norisuke{background:var(--orange)}.stance.shinpai{background:var(--green)}
+  .role{font-size:11px;color:var(--sub);font-weight:700;margin-top:3px}
+
+  .table{height:16px;background:linear-gradient(180deg,var(--table),var(--table-edge));border-radius:8px;margin:12px 4px 0;box-shadow:0 4px 0 rgba(0,0,0,.08)}
+
+  .meters{margin-top:16px;display:grid;gap:8px}
+  #meterRows{display:grid;gap:8px}
+  .meters h2{font-size:12.5px;margin:0;color:var(--sub);letter-spacing:.08em}
+  .meter{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:800}
+  .meter .mname{width:64px;flex:0 0 auto}
+  .meter .track{flex:1;height:15px;border-radius:999px;background:var(--line);overflow:hidden}
+  .meter .fill{height:100%;width:30%;border-radius:999px;transition:width .9s cubic-bezier(.2,1.2,.3,1)}
+  .meter .fill.rojiko{background:var(--blue)}.meter .fill.norisuke{background:var(--orange)}.meter .fill.shinpai{background:var(--green)}
+  .meter .votes{width:44px;text-align:right;color:var(--sub);font-size:12.5px}
+
+  /* ---------- panels ---------- */
+  .panel{margin-top:14px;background:var(--card);border:2px solid var(--line);border-radius:24px;box-shadow:var(--shadow);padding:16px}
+  .panel h2{margin:0 0 4px;font-size:18px}
+  .panel p.lead{margin:0 0 12px;color:var(--sub);font-weight:500;font-size:14px;line-height:1.6}
+  .topicrow{display:flex;gap:8px}
+  .topicrow input{
+    flex:1;min-width:0;border:2.5px solid var(--line);border-radius:14px;padding:11px 13px;
+    font-size:16px;font-weight:700;color:var(--ink);background:var(--bubble);outline:none;
+  }
+  .topicrow input:focus{border-color:var(--blue)}
+  .topicrow input.shake{animation:shake .4s}
+  @keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{
+    border:2px solid var(--line);background:var(--bubble);color:var(--ink);border-radius:999px;
+    padding:8px 14px;font-weight:700;font-size:13.5px;cursor:pointer;min-height:38px;transition:all .15s;
+  }
+  .chip:hover,.chip.picked{border-color:var(--orange);background:var(--orange-soft);transform:translateY(-1px)}
+  .bigbtn{
+    display:block;width:100%;margin-top:16px;border:none;border-radius:16px;padding:15px;
+    background:linear-gradient(180deg,#ffb03a,#f07d1a);color:#fff;font-size:18px;font-weight:800;
+    cursor:pointer;box-shadow:0 5px 0 #c25e08;letter-spacing:.04em;transition:transform .1s,box-shadow .1s;
+  }
+  .bigbtn:active{transform:translateY(4px);box-shadow:0 1px 0 #c25e08}
+  .bigbtn.blue{background:linear-gradient(180deg,#4d9bf0,#2f7fe0);box-shadow:0 5px 0 #1c5ca8}
+  .bigbtn.blue:active{box-shadow:0 1px 0 #1c5ca8}
+  .ghostbtn{
+    display:block;width:100%;margin-top:10px;border:2.5px solid var(--line);border-radius:16px;padding:12px;
+    background:var(--bubble);color:var(--ink);font-size:15.5px;font-weight:800;cursor:pointer;
+  }
+  .speedrow{display:flex;justify-content:flex-end;margin-top:10px}
+  .speedbtn{border:2px solid var(--line);background:var(--bubble);color:var(--sub);border-radius:999px;padding:6px 14px;font-weight:800;font-size:13px;cursor:pointer;min-height:36px}
+  .speedbtn.on{color:#5c4300;background:var(--accent);border-color:#e0a800}
+
+  .votecards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+  .votecard{
+    border:3px solid var(--line);background:var(--bubble);border-radius:18px;padding:13px 6px 11px;
+    cursor:pointer;text-align:center;color:var(--ink);transition:all .18s;font-family:inherit;
+  }
+  .votecard:hover{transform:translateY(-3px)}
+  .votecard .facewrap{width:58px;height:58px;margin:0 auto}
+  .votecard .vname{font-weight:800;font-size:15px;margin-top:7px}
+  .votecard .vstance{font-size:11.5px;font-weight:800;margin-top:2px}
+  .votecard[data-char="rojiko"]:hover,.votecard[data-char="rojiko"].chosen{border-color:var(--blue);background:var(--blue-soft)}
+  .votecard[data-char="norisuke"]:hover,.votecard[data-char="norisuke"].chosen{border-color:var(--orange);background:var(--orange-soft)}
+  .votecard[data-char="shinpai"]:hover,.votecard[data-char="shinpai"].chosen{border-color:var(--green);background:var(--green-soft)}
+  .votecard:disabled{cursor:default;opacity:.55}
+  .votecard.chosen:disabled{opacity:1;transform:scale(1.04)}
+
+  /* ---------- conclusion ---------- */
+  .conclusion{text-align:center;position:relative;overflow:hidden}
+  .conclusion .stamp{
+    display:inline-block;border:4px solid #e63946;color:#e63946;border-radius:14px;
+    padding:8px 16px;font-size:clamp(19px,5.6vw,32px);font-weight:800;letter-spacing:.04em;white-space:nowrap;max-width:100%;
+    transform:rotate(-3deg);animation:stampin .45s cubic-bezier(.2,1.8,.4,1) .15s both;background:var(--card);
+  }
+  @keyframes stampin{from{transform:rotate(-14deg) scale(2.2);opacity:0}to{transform:rotate(-3deg) scale(1);opacity:1}}
+  .conclusion .reason{font-size:16.5px;font-weight:700;line-height:1.7;margin:16px 4px 4px}
+  .conclusion .winnerline{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px;font-weight:800}
+  .conclusion .winnerline .facewrap{width:52px;height:52px}
+  .tally{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .tally span{border:2px solid var(--line);border-radius:999px;padding:5px 14px;font-weight:800;font-size:13.5px;background:var(--bubble)}
+  .confetti{position:absolute;top:-12px;width:9px;height:15px;border-radius:2px;pointer-events:none;animation:fall linear forwards}
+  @keyframes fall{to{transform:translateY(480px) rotate(720deg);opacity:.15}}
+
+  /* ---------- log ---------- */
+  .log{margin-top:14px}
+  .log h2{font-size:13px;color:var(--sub);letter-spacing:.08em;margin:0 4px 8px}
+  .logentry{display:flex;gap:9px;margin-bottom:8px;align-items:flex-start;animation:login .3s ease}
+  @keyframes login{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .logentry .facewrap{width:34px;height:34px;flex:0 0 auto}
+  .logentry .ltext{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:8px 12px;font-size:13.5px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}
+  .logentry .lname{font-weight:800;font-size:12px}
+  .logentry.event .ltext{border-color:#e63946}
+  .hidden{display:none !important}
+  @media (max-width:420px){
+    .facewrap{width:72px;height:72px}
+    .bubble{font-size:16px}
+    .votecards{gap:7px}
+    .votecard .vname{font-size:13.5px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .char.speaking .facewrap,.char.celebrate .facewrap,.char.speaking .mouth,.sweat{animation:none !important}
+    html{scroll-behavior:auto}
+  }
+</style>
 </head>
 <body>
-  <h1>AI三者会議</h1>
-  <p>準備中</p>
+<main>
+  <div class="howto">
+    <div class="mark">!</div>
+    <div>
+      議題を入れて会議開始。3人のAIが討論するので、毎ラウンド「一番納得した人」に投票してね。3ラウンドで結論が出るよ。
+      <small>同じ議題でも、発言も結論も毎回変わります。</small>
+    </div>
+  </div>
+
+  <section class="stage" id="stage" aria-label="会議の様子">
+    <div class="topicbar">
+      <span class="label">議題</span>
+      <span class="topic" id="topicLabel">まだ決まってないよ</span>
+      <div class="rounds" id="roundDots" aria-hidden="true">
+        <span class="dot">1</span><span class="dot">2</span><span class="dot">3</span>
+      </div>
+    </div>
+    <div class="roundname" id="roundName">議題を入れて「会議開始」を押してね</div>
+
+    <div class="bubblewrap">
+      <div class="eventbanner hidden" id="eventBanner"></div>
+      <div class="bubble" id="bubble" title="タップで早送り">
+        <div class="speaker" id="bubbleSpeaker" style="color:var(--sub)">司会</div>
+        <span id="bubbleText">本日の議題、募集中です。パンか、ごはんか、それとも昼寝か——なんでもどうぞ。</span><span class="caret hidden" id="caret"></span>
+        <div class="tap-hint hidden" id="tapHint">タップで一気に表示</div>
+      </div>
+    </div>
+
+    <div class="chars" id="chars"></div>
+    <div class="table" aria-hidden="true"></div>
+
+    <div class="meters">
+      <h2>説得力メーター</h2>
+      <div id="meterRows"></div>
+    </div>
+    <div class="speedrow hidden" id="speedRow">
+      <button class="speedbtn" id="speedBtn" type="button">早送り OFF</button>
+    </div>
+  </section>
+
+  <!-- setup -->
+  <section class="panel" id="setupPanel">
+    <h2>議題を決めよう</h2>
+    <p class="lead">「〜すべきか」の形で入れると、3人が真剣（？）に討論します。</p>
+    <div class="topicrow">
+      <input id="topicInput" type="text" maxlength="40" placeholder="例：朝ごはんはパンにすべきか" autocomplete="off" enterkeyhint="go">
+    </div>
+    <div class="chips" id="chips"></div>
+    <button class="bigbtn" id="startBtn" type="button">会議開始</button>
+  </section>
+
+  <!-- vote -->
+  <section class="panel hidden" id="votePanel">
+    <h2 id="voteTitle">一番納得したのは？</h2>
+    <p class="lead" id="voteLead">カードをタップして投票してね。</p>
+    <div class="votecards" id="voteCards"></div>
+    <button class="bigbtn blue hidden" id="nextBtn" type="button">次のラウンドへ</button>
+  </section>
+
+  <!-- conclusion -->
+  <section class="panel conclusion hidden" id="conclusionPanel">
+    <div style="font-weight:800;color:var(--sub);letter-spacing:.1em;font-size:13px;margin-bottom:12px">— 会議の結論 —</div>
+    <div class="stamp" id="conclusionStamp">結論：やるべし</div>
+    <p class="reason" id="conclusionReason"></p>
+    <div class="winnerline" id="winnerLine"></div>
+    <div class="tally" id="tally"></div>
+    <button class="bigbtn" id="againBtn" type="button">もう一度同じ議題で</button>
+    <button class="ghostbtn" id="newTopicBtn" type="button">別の議題で</button>
+  </section>
+
+  <section class="log hidden" id="logSection">
+    <h2>議事録</h2>
+    <div id="logList"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+var CHARS = [
+  { id:"rojiko",   name:"ロジ子",   role:"論理派", stance:"賛成",       color:"var(--blue)",   tail:"18%" },
+  { id:"norisuke", name:"ノリスケ", role:"ノリ派", stance:"反対",       color:"var(--orange)", tail:"50%" },
+  { id:"shinpai",  name:"シンパイ", role:"慎重派", stance:"条件付き賛成", color:"var(--green)", tail:"82%" }
+];
+function charById(id){ for (var i=0;i<CHARS.length;i++) if (CHARS[i].id===id) return CHARS[i]; }
+function faceHTML(id){
+  var inner = '<div class="hair"></div>';
+  if (id==="rojiko") inner += '<div class="glasses"><i></i></div>';
+  if (id==="norisuke") inner += '<div class="tuft"></div><div class="brow l"></div><div class="brow r"></div>';
+  if (id==="shinpai") inner += '<div class="brow l"></div><div class="brow r"></div>';
+  inner += '<div class="eye l"></div><div class="eye r"></div>' +
+           '<div class="blush l"></div><div class="blush r"></div><div class="mouth"></div>';
+  var sweat = id==="shinpai" ? '<div class="sweat"></div>' : '';
+  return '<div class="facewrap"><div class="face '+id+'">'+inner+'</div>'+sweat+'</div>';
+}
+
+/* build stage characters + meters + vote cards */
+$("chars").innerHTML = CHARS.map(function(c){
+  return '<div class="char" id="char-'+c.id+'">'+faceHTML(c.id)+
+    '<div class="nametag" style="color:'+c.color+'">'+c.name+'</div>'+
+    '<div class="stance '+c.id+'">'+c.stance+'</div>'+
+    '<div class="role">'+c.role+'</div></div>';
+}).join("");
+$("meterRows").innerHTML = CHARS.map(function(c){
+  return '<div class="meter"><span class="mname" style="color:'+c.color+'">'+c.name+'</span>'+
+    '<div class="track"><div class="fill '+c.id+'" id="meter-'+c.id+'"></div></div>'+
+    '<span class="votes" id="votes-'+c.id+'">0票</span></div>';
+}).join("");
+$("voteCards").innerHTML = CHARS.map(function(c){
+  return '<button type="button" class="votecard" data-char="'+c.id+'">'+faceHTML(c.id)+
+    '<div class="vname">'+c.name+'</div>'+
+    '<div class="vstance" style="color:'+c.color+'">'+c.stance+'</div></button>';
+}).join("");
+
+var PRESETS = [
+  "朝ごはんはパンにすべきか","休日は外に出るべきか","スマホは毎年買い替えるべきか",
+  "旅行は計画を立ててから行くべきか","お風呂は夜に入るべきか",
+  "昼寝は毎日すべきか","推し活に全力投球すべきか"
+];
+$("chips").innerHTML = PRESETS.map(function(p){
+  return '<button type="button" class="chip">'+p+'</button>';
+}).join("");
+Array.prototype.forEach.call(document.querySelectorAll(".chip"), function(chip){
+  chip.addEventListener("click", function(){
+    $("topicInput").value = chip.textContent;
+    Array.prototype.forEach.call(document.querySelectorAll(".chip"), function(c){ c.classList.remove("picked"); });
+    chip.classList.add("picked");
+  });
+});
+
+/* ---------------- templates ---------------- */
+var T = {
+  rojiko: [
+    [ /* R1 主張 */
+      "結論から言います。「{act}」は賛成です。成功率{pct}%、効率は{mult}倍。迷っている時間のほうが、よっぽどコストですよ。",
+      "データで見ましょう。「{topic}」——過去の似た事例{num}件のうち、{pct}%が「やってよかった」と答えています。数字は嘘をつきません。",
+      "賛成です。理由は3つ。速い、安い、後悔が少ない。特に{act}は、1日あたり約{min}分の節約になります。積もれば{days}日で大差です。",
+      "感情を抜きに計算しました。「{act}」の期待値はプラス{pct}ポイント。やらない理由を探すほうが、実は難しいんです。",
+      "賛成に一票。{act}を先延ばしにすると、判断コストが毎日{min}分ずつ積み上がります。今決めるのが最適解です。",
+      "グラフにすると一目瞭然です。「{act}」は右肩上がり。反対意見はだいたい「なんとなく不安」止まりなんですよね。"
+    ],
+    [ /* R2 反論 */
+      "ノリスケの「勢い」は計測不能です。対して私の案は成功率{pct}%。どちらに賭けるか、答えは自明でしょう。",
+      "シンパイの心配は分かります。でもリスクは{num}%以下に抑えられます。ゼロリスクを待っていたら、人生が終わりますよ。",
+      "反論します。「やめたほうがいい」という主張には、根拠の数字がひとつもありません。{act}は検証済みの選択です。",
+      "気分で決めると、後で必ず「あの時やればよかった」となります。その後悔、確率{pct}%です。データがそう言っています。",
+      "慎重さも勢いも結構。でも最終的に効くのは継続率です。{act}なら無理なく続けられる設計になっています。",
+      "待ってください。その反対意見、サンプル数1の体験談ですよね？　私の{pct}%という数字のほうが信頼できます。"
+    ],
+    [ /* R3 最終弁論 */
+      "最終弁論です。「{act}」は、やる前から{pct}%の勝ちが見えている勝負。やらないほうが、むしろギャンブルです。",
+      "3ラウンドを通して、私の数字は一度も崩れていません。結論はシンプル。やるべし。それだけです。",
+      "迷いは{min}分で十分です。あとは実行あるのみ。「{topic}」への答えは、YES。以上、ロジ子でした。",
+      "未来の自分が感謝する選択をしましょう。{days}日後のあなたは、今日の決断に{pct}%の確率で拍手します。",
+      "反対派の意見も検討しました。その上で言います。{act}は正解です。数字と論理が、そう結論づけています。",
+      "最後にひとつ。完璧なタイミングは来ません。来るのは「今」だけです。やるべし、でお願いします。"
+    ]
+  ],
+  norisuke: [
+    [
+      "はい反対ー！「{topic}」って、なんか窮屈じゃん？　今日の気分は完全に「やめとこ」だね。理由？　ノリだよノリ！",
+      "えー、やるの？　{act}とか、考えるだけで眠くなる…。それより楽しいことしようよ。反対に決まってるじゃん！",
+      "反対！　だってさ、{act}を決めた瞬間、ワクワクが半分になる気がするんだよね。予定は未定が一番楽しいの！",
+      "うーん、今日は反対派でいく！　昨日は賛成だった気もするけど、今日の俺は今日の俺。{act}はナシで！",
+      "待って待って。「{topic}」の前に、まずおやつ食べない？　…あ、会議中か。じゃあ反対で。おやつ優先！",
+      "反対ー！　ロジ子の数字とか、聞いてるだけで頭が{num}回転しそう。もっと直感で生きようぜ！"
+    ],
+    [
+      "ロジ子の数字、すごいけどさ。それで楽しいの？　{act}に楽しさ{pct}%とか、そういう数字はないの？　ないなら反対！",
+      "シンパイ、ビビりすぎ！　…って言いたいけど、今日は俺も反対側だから味方だね。よし、二人で止めようぜ！",
+      "反論に反論！　「やらない後悔」より「やっちゃった後悔」のほうが、話のネタになるじゃん。…あれ、どっちだっけ。とにかく反対！",
+      "効率{mult}倍とか言われても、俺のテンションは{num}%下がったよ。テンションが全てだろ！　反対！",
+      "いやいや、{act}なんて決めたら、明日の俺が困るじゃん。明日の俺は自由でいたいんだよ。反対反対！",
+      "データとか確率とか、そういうの全部置いといて。胸に手を当てて聞いてみ？　ワクワクする？　しないでしょ。反対！"
+    ],
+    [
+      "最終弁論！　人生は一度きり、会議も一度きり（たぶん）。{act}なんてやめて、もっと面白いことしようぜ。やめるべし！",
+      "最後に言わせて。今日の俺は本気で反対。明日の俺は知らん。でも結論は今日出すんだろ？　じゃあ、やめるべし！",
+      "ロジ子もシンパイも真面目すぎ！　たまには「なんとなくやめる」って決断もアリだろ。俺に投票して、伝説作ろうぜ！",
+      "結論はノリで決めるのが一番後悔しない。…たぶん。きっと。おそらく。やめるべし、で決まり！",
+      "もし{act}をやったら、俺のこの笑顔が{pct}%曇るよ？　それでもいいの？　やめるべし！",
+      "3ラウンド喋って分かった。俺はやっぱり反対派の星の下に生まれたんだ。やめるべし、以上！"
+    ]
+  ],
+  shinpai: [
+    [
+      "条件付きで賛成です。ただし、「{act}」を始める前に、失敗したときの逃げ道だけは決めておいてください。念のため、本当に念のため。",
+      "賛成寄りではあります。ただし条件があります。{act}は小さく試してから。いきなり全力は、心臓に悪いです…。",
+      "「{topic}」——悪くない案です。ただし、体調と予算と天気と、ついでに運も確認してからにしましょう。",
+      "賛成です。ただし、{days}日だけ試す「お試し期間」を付けてください。それなら私も眠れます。",
+      "条件付き賛成です。ただし、やめる基準を先に決めること。{act}は、出口が見えていれば怖くありません。",
+      "うーん…賛成、ただし「無理のない範囲で」が大前提です。{act}で倒れたら元も子もありませんから。"
+    ],
+    [
+      "ロジ子さんの数字は立派です。ただし、その{pct}%に入らなかった残りの人たちの気持ちも、考えてあげてください…。",
+      "ノリスケさんの勢いは素敵です。ただし、勢いで決めたことは、勢いが切れた日に全部崩れます。条件を付けましょう。",
+      "反対も賛成も極端です。{act}は「条件付き」でこそ真価を発揮します。ただし、その条件は私が決めますね。",
+      "待ってください。その計画、想定外が{num}個起きたらどうしますか？　…ほら、条件付きが正解でしょう。",
+      "二人とも、少し落ち着いて。{act}自体は悪くないんです。ただし、準備不足のまま始めるのが一番危ないんです。",
+      "私の心配は杞憂かもしれません。ただし、杞憂で済むのは備えた人だけです。条件付き賛成、それが答えです。"
+    ],
+    [
+      "最終弁論です。やるなら、条件付きで。{act}は、備えさえあれば味方になります。ただし、備えなしは絶対にダメです。",
+      "結論は「条件付きでやるべし」。これなら賛成派も反対派も、夜ぐっすり眠れます。ただし、条件は守ってくださいね。",
+      "3ラウンド聞いて確信しました。極端な結論は危ない。{act}は、小さく始めて、様子を見て、無理なら止める。それが最強です。",
+      "最後のお願いです。{act}をやるにしても、{days}日後の見直し日だけはカレンダーに入れてください。ただし、それさえあれば賛成です。",
+      "心配性な私が言うんですから間違いありません。条件付きなら、{act}は安全に楽しめます。ただし、条件は3つありますよ。",
+      "やるか、やめるか、二択じゃなくていいんです。「条件付きでやる」が、実は一番賢い選択なんです。ただし…あ、もう時間ですね。"
+    ]
+  ]
+};
+
+var EVENTS = {
+  norisuke: [
+    "待って！　そもそも「{topic}」とか考える前に、全員で昼寝すれば全部解決じゃん！？　昼寝最強説、提唱します！",
+    "暴論いい？　{act}も、やめるのも、全部コイン投げで決めればよくない？　表が出たら俺の勝ち。…裏でも俺の勝ちで！",
+    "閃いた！　{act}の代わりに、今日を「何も決めない記念日」にしよう！　毎年祝おう！　ケーキも食べよう！",
+    "そもそも会議って、長引くほどお腹空かない？　{act}より先に、まずラーメン。ラーメンは全てを解決する。異論は認めない！"
+  ],
+  shinpai: [
+    "最悪のシナリオを言います。{act}がきっかけで、{days}日後に想定外の大事件が起きて、全員で「あの時やめとけば…」となる未来が見えます…。",
+    "待ってください。もし{act}の途中で、スマホの充電が切れて、雨が降って、財布も忘れたらどうしますか？　三重苦ですよ、三重苦！",
+    "最悪の場合を想定しました。{act}に失敗すると、{num}日間ずっとモヤモヤして、夜中に思い出して布団を蹴ることになります…。",
+    "あの…言いにくいんですが、{act}を始めた直後に、もっと良い選択肢が現れる確率、意外と高いんです。どうしましょう…。"
+  ]
+};
+
+var REACTIONS = {
+  rojiko: [
+    "当然の結果です。数字は嘘をつきませんから。",
+    "ご投票ありがとうございます。あなたの判断、成功率{pct}%です。",
+    "ふふ、論理の勝利ですね。次もこの調子でいきましょう。",
+    "賢明な選択です。記録しておきますね、しっかりと。"
+  ],
+  norisuke: [
+    "やったー！　ノリが勝った！　今日はいい日だ！",
+    "え、俺に投票！？　センスあるねえ！　惚れちゃうよ！",
+    "よっしゃ！　勢いって大事だろ？　次のラウンドも任せて！",
+    "うれしー！　このまま伝説作っちゃおうぜ！"
+  ],
+  shinpai: [
+    "え、私ですか…？　ありがとうございます。ただし、期待しすぎないでくださいね。",
+    "ほっとしました…。条件付きの良さ、分かってもらえて嬉しいです。",
+    "ありがとうございます。ただし、次のラウンドも油断は禁物ですよ。",
+    "私に一票…。責任重大ですね。備えを固めておきます。"
+  ]
+};
+
+var CONCLUSIONS = {
+  rojiko: { stamp:"結論：やるべし", reasons:[
+    "数字と論理が味方についた。「{act}」は、迷うより始めたほうが勝ちに近い。",
+    "成功率{pct}%の勝負は、やらないほうが損。今日から一歩目を踏み出そう。",
+    "検討は十分。あとは実行あるのみ。「{act}」、やるべし。"
+  ]},
+  norisuke: { stamp:"結論：やめるべし", reasons:[
+    "ノリと直感が会議を制した。「{act}」は一旦置いて、楽しいほうへ行こう。",
+    "ワクワクしない決断は、だいたい長続きしない。今日はやめるべし、それが正解。",
+    "気分が乗らないときは、無理に決めない。それも立派な結論です。"
+  ]},
+  shinpai: { stamp:"結論：条件付きでやるべし", reasons:[
+    "やる、ただし備えてから。「{act}」は小さく試して、様子を見ながら進めよう。",
+    "賛成と反対の真ん中にある、賢い落としどころ。条件を守れば怖くない。",
+    "逃げ道と見直し日を決めてから始める。それなら「{act}」は味方になる。"
+  ]}
+};
+
+/* ---------------- state ---------------- */
+var state = null;
+var session = 0;          // cancels stale async work on reset
+var fastMode = false;
+var skipTyping = null;    // resolver to finish current typing instantly
+
+function rand(a,b){ return a + Math.floor(Math.random()*(b-a+1)); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function shuffle(arr){
+  var a = arr.slice();
+  for (var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; }
+  return a;
+}
+function fill(tpl, topic, act){
+  return tpl
+    .split("{topic}").join(topic)
+    .split("{act}").join(act)
+    .split("{pct}").join(String(rand(62,97)))
+    .split("{mult}").join((rand(13,38)/10).toFixed(1))
+    .split("{num}").join(String(rand(3,48)))
+    .split("{min}").join(String(rand(5,45)))
+    .split("{days}").join(String(rand(3,30)));
+}
+function actOf(topic){
+  var t = topic.replace(/[？?。！!]+$/,"");
+  if (/すべきか$/.test(t)) return t.replace(/すべきか$/,"すること");
+  if (/するべきか$/.test(t)) return t.replace(/するべきか$/,"すること");
+  if (/べきか$/.test(t)) return t.replace(/べきか$/,"こと");
+  if (/か$/.test(t)) return "「"+t.replace(/か$/,"")+"」";
+  return "「"+t+"」";
+}
+function sleep(ms, my){
+  return new Promise(function(res){
+    var t = setTimeout(function(){ res(my===session); }, fastMode ? Math.min(ms,120) : ms);
+    if (my!==session){ clearTimeout(t); res(false); }
+  });
+}
+
+function setBubbleSpeaker(c){
+  var sp = $("bubbleSpeaker");
+  if (c){ sp.textContent = c.name + "（" + c.role + "・" + c.stance + "）"; sp.style.color = c.color; }
+  else { sp.textContent = "司会"; sp.style.color = "var(--sub)"; }
+  $("bubble").style.setProperty("--tail", c ? c.tail : "50%");
+  $("bubble").style.borderColor = c ? c.color : "var(--line)";
+}
+function setSpeaking(id){
+  CHARS.forEach(function(c){
+    var el = $("char-"+c.id);
+    el.classList.toggle("speaking", c.id===id);
+    el.classList.toggle("dim", !!id && c.id!==id);
+  });
+}
+function typeText(text, my){
+  return new Promise(function(resolve){
+    var el = $("bubbleText"), caret = $("caret"), hint = $("tapHint");
+    el.textContent = "";
+    if (reduced){ el.textContent = text; resolve(my===session); return; }
+    caret.classList.remove("hidden"); hint.classList.remove("hidden");
+    var i = 0, done = false;
+    function finish(){
+      if (done) return; done = true;
+      clearInterval(timer);
+      el.textContent = text;
+      caret.classList.add("hidden"); hint.classList.add("hidden");
+      skipTyping = null;
+      resolve(my===session);
+    }
+    skipTyping = finish;
+    var timer = setInterval(function(){
+      if (my!==session){ clearInterval(timer); caret.classList.add("hidden"); hint.classList.add("hidden"); resolve(false); return; }
+      i += fastMode ? 4 : 1;
+      el.textContent = text.slice(0, i);
+      if (i >= text.length) finish();
+    }, fastMode ? 12 : 34);
+  });
+}
+$("bubble").addEventListener("click", function(){ if (skipTyping) skipTyping(); });
+$("speedBtn").addEventListener("click", function(){
+  fastMode = !fastMode;
+  this.textContent = "早送り " + (fastMode ? "ON" : "OFF");
+  this.classList.toggle("on", fastMode);
+  if (fastMode && skipTyping) skipTyping();
+});
+
+function addLog(c, text, isEvent){
+  $("logSection").classList.remove("hidden");
+  var div = document.createElement("div");
+  div.className = "logentry" + (isEvent ? " event" : "");
+  div.innerHTML = faceHTML(c.id) + '<div class="ltext"><span class="lname" style="color:'+c.color+'">'+
+    c.name + (isEvent ? "（割り込み）" : "") + '</span><br></div>';
+  div.querySelector(".ltext").appendChild(document.createTextNode(text));
+  $("logList").appendChild(div);
+}
+
+function updateMeters(){
+  CHARS.forEach(function(c){
+    $("meter-"+c.id).style.width = Math.min(100, state.meter[c.id]) + "%";
+    $("votes-"+c.id).textContent = state.votes[c.id] + "票";
+  });
+}
+function updateDots(){
+  var dots = $("roundDots").children;
+  for (var i=0;i<3;i++){
+    dots[i].className = "dot" + (i < state.round ? " done" : (i === state.round ? " now" : ""));
+  }
+}
+var ROUND_NAMES = ["ラウンド1：主張","ラウンド2：反論","ラウンド3：最終弁論"];
+
+async function speak(c, text, my, isEvent){
+  setSpeaking(c.id);
+  setBubbleSpeaker(c);
+  var banner = $("eventBanner");
+  if (isEvent){
+    banner.textContent = c.id==="norisuke" ? "暴論イベント発生！" : "最悪のシナリオ発生！";
+    banner.classList.remove("hidden");
+  } else banner.classList.add("hidden");
+  if (!await typeText(text, my)) return false;
+  addLog(c, text, isEvent);
+  if (!await sleep(isEvent ? 1300 : 950, my)) return false;
+  return true;
+}
+
+async function runRound(my){
+  updateDots();
+  $("roundName").textContent = ROUND_NAMES[state.round] + " — 3人の意見を聞いてね";
+  $("votePanel").classList.add("hidden");
+  var order = state.round === 0 ? CHARS.slice() : shuffle(CHARS);
+  var eventAt = Math.random() < 0.28 ? rand(0,2) : -1;   // low-probability interruption
+  var eventChar = pick(["norisuke","shinpai"]);
+  for (var i=0;i<order.length;i++){
+    var c = order[i];
+    var text = fill(pick(T[c.id][state.round]), state.topic, state.act);
+    if (!await speak(c, text, my, false)) return;
+    if (i === eventAt){
+      var ec = charById(eventChar);
+      var etext = fill(pick(EVENTS[eventChar]), state.topic, state.act);
+      if (!await speak(ec, etext, my, true)) return;
+    }
+  }
+  setSpeaking(null);
+  $("eventBanner").classList.add("hidden");
+  setBubbleSpeaker(null);
+  $("bubbleText").textContent = "討論終了！　このラウンド、一番納得したのは誰？";
+  showVote();
+}
+
+function showVote(){
+  $("voteTitle").textContent = "ラウンド" + (state.round+1) + "：一番納得したのは？";
+  $("voteLead").textContent = "カードをタップして投票してね。説得力メーターが動くよ。";
+  $("nextBtn").classList.add("hidden");
+  Array.prototype.forEach.call(document.querySelectorAll(".votecard"), function(card){
+    card.disabled = false;
+    card.classList.remove("chosen");
+  });
+  $("votePanel").classList.remove("hidden");
+  $("votePanel").scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"nearest"});
+}
+
+Array.prototype.forEach.call(document.querySelectorAll(".votecard"), function(card){
+  card.addEventListener("click", async function(){
+    if (!state || card.disabled) return;
+    var my = session;
+    var id = card.getAttribute("data-char");
+    var c = charById(id);
+    Array.prototype.forEach.call(document.querySelectorAll(".votecard"), function(x){
+      x.disabled = true;
+      x.classList.toggle("chosen", x === card);
+    });
+    state.votes[id] += 1;
+    CHARS.forEach(function(x){
+      state.meter[x.id] += x.id===id ? rand(20,30) : rand(1,7);
+    });
+    updateMeters();
+    $("voteLead").textContent = c.name + "に1票！　説得力メーターが伸びた。";
+    var el = $("char-"+id);
+    el.classList.add("celebrate");
+    setTimeout(function(){ el.classList.remove("celebrate"); }, 1500);
+    var reaction = fill(pick(REACTIONS[id]), state.topic, state.act);
+    if (!await speak(c, reaction, my, false)) return;
+    setSpeaking(null);
+    var next = $("nextBtn");
+    next.textContent = state.round < 2 ? "次のラウンドへ（ラウンド" + (state.round+2) + "）" : "結論を見る";
+    next.classList.remove("hidden");
+    next.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"nearest"});
+  });
+});
+
+$("nextBtn").addEventListener("click", function(){
+  if (!state) return;
+  if (state.round < 2){
+    state.round += 1;
+    $("stage").scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"start"});
+    runRound(session);
+  } else {
+    showConclusion();
+  }
+});
+
+function showConclusion(){
+  state.round = 3;
+  updateDots();
+  $("roundName").textContent = "全ラウンド終了 — 結論が出ました";
+  $("votePanel").classList.add("hidden");
+  $("speedRow").classList.add("hidden");
+  setSpeaking(null);
+
+  var winner = CHARS.slice().sort(function(a,b){
+    if (state.votes[b.id] !== state.votes[a.id]) return state.votes[b.id] - state.votes[a.id];
+    return state.meter[b.id] - state.meter[a.id];   // tie-break by meter
+  })[0];
+  var tied = CHARS.filter(function(c){ return state.votes[c.id] === state.votes[winner.id]; }).length > 1;
+
+  var conf = CONCLUSIONS[winner.id];
+  $("conclusionStamp").textContent = conf.stamp;
+  $("conclusionReason").textContent =
+    "議題「" + state.topic + "」——" + fill(pick(conf.reasons), state.topic, state.act);
+  $("winnerLine").innerHTML = faceHTML(winner.id) +
+    "<span>" + winner.name + "（" + winner.stance + "）の主張が採用されました" +
+    (tied ? "<br><small style='color:var(--sub)'>同点のため、説得力メーターで判定</small>" : "") + "</span>";
+  $("tally").innerHTML = CHARS.map(function(c){
+    return "<span style='color:"+c.color+"'>"+c.name+" "+state.votes[c.id]+"票</span>";
+  }).join("");
+
+  setBubbleSpeaker(winner);
+  $("bubbleText").textContent = "結論が出ました！　下のカードを見てね。";
+  var el = $("char-"+winner.id);
+  el.classList.add("celebrate");
+  setTimeout(function(){ el.classList.remove("celebrate"); }, 1600);
+
+  var panel = $("conclusionPanel");
+  panel.classList.remove("hidden");
+  /* confetti */
+  if (!reduced){
+    var colors = ["#2f7fe0","#f07d1a","#1fa36b","#ffcf3f","#e63946"];
+    for (var i=0;i<36;i++){
+      var p = document.createElement("div");
+      p.className = "confetti";
+      p.style.left = Math.random()*100 + "%";
+      p.style.background = pick(colors);
+      p.style.animationDuration = (1.6 + Math.random()*1.6) + "s";
+      p.style.animationDelay = (Math.random()*0.5) + "s";
+      panel.appendChild(p);
+      (function(node){ setTimeout(function(){ node.remove(); }, 4200); })(p);
+    }
+  }
+  panel.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"center"});
+}
+
+function startMeeting(topic){
+  session += 1;
+  var my = session;
+  state = {
+    topic: topic, act: actOf(topic), round: 0,
+    votes: { rojiko:0, norisuke:0, shinpai:0 },
+    meter: { rojiko:30, norisuke:30, shinpai:30 }
+  };
+  $("topicLabel").textContent = topic;
+  $("setupPanel").classList.add("hidden");
+  $("conclusionPanel").classList.add("hidden");
+  $("votePanel").classList.add("hidden");
+  $("logList").innerHTML = "";
+  $("logSection").classList.add("hidden");
+  $("speedRow").classList.remove("hidden");
+  updateMeters();
+  updateDots();
+  $("stage").scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"start"});
+  (async function(){
+    setSpeaking(null);
+    setBubbleSpeaker(null);
+    $("roundName").textContent = "開会 — 司会より";
+    if (!await typeText("それでは会議を始めます。議題は「" + topic + "」。ロジ子、ノリスケ、シンパイ、よろしく！", my)) return;
+    if (!await sleep(800, my)) return;
+    runRound(my);
+  })();
+}
+
+$("startBtn").addEventListener("click", function(){
+  var input = $("topicInput");
+  var topic = input.value.trim();
+  if (!topic){
+    input.classList.remove("shake"); void input.offsetWidth; input.classList.add("shake");
+    input.placeholder = "議題を入れるか、下のチップを選んでね";
+    input.focus();
+    return;
+  }
+  startMeeting(topic);
+});
+$("topicInput").addEventListener("keydown", function(e){
+  if (e.key === "Enter") $("startBtn").click();
+});
+$("againBtn").addEventListener("click", function(){
+  if (state) startMeeting(state.topic);
+});
+$("newTopicBtn").addEventListener("click", function(){
+  session += 1;
+  state = null;
+  $("conclusionPanel").classList.add("hidden");
+  $("votePanel").classList.add("hidden");
+  $("speedRow").classList.add("hidden");
+  $("setupPanel").classList.remove("hidden");
+  $("topicLabel").textContent = "まだ決まってないよ";
+  $("roundName").textContent = "議題を入れて「会議開始」を押してね";
+  var dots = $("roundDots").children;
+  for (var i=0;i<3;i++) dots[i].className = "dot";
+  CHARS.forEach(function(c){
+    $("meter-"+c.id).style.width = "30%";
+    $("votes-"+c.id).textContent = "0票";
+  });
+  setSpeaking(null); setBubbleSpeaker(null);
+  $("bubbleText").textContent = "次の議題は何にしましょう？　なんでもどうぞ、3人が真剣（？）に討論します。";
+  $("topicInput").value = "";
+  Array.prototype.forEach.call(document.querySelectorAll(".chip"), function(c){ c.classList.remove("picked"); });
+  $("setupPanel").scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"center"});
+  $("topicInput").focus();
+});
+updateMetersInit();
+function updateMetersInit(){
+  CHARS.forEach(function(c){ $("meter-"+c.id).style.width = "30%"; });
+}
+</script>
 </body>
 </html>

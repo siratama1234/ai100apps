@@ -1,12 +1,775 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>嘘つきセンサー診断</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>嘘つきセンサー診断</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#e9eef3; --panel:#ffffff; --panel2:#f2f6f9; --ink:#16222c; --sub:#5a6b78;
+    --line:#cfdae2; --accent:#0e7c9c; --accent-ink:#ffffff; --warn:#b45309; --bad:#c22727;
+    --good:#177245; --chip:#eef3f7; --chip-on:#0e7c9c; --log-bg:#101a22; --log-ink:#9fd8c9;
+    --shadow:0 1px 3px rgba(20,40,55,.10),0 4px 14px rgba(20,40,55,.06);
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Roboto Mono",monospace;
+    --sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0b1218; --panel:#141f28; --panel2:#1a2833; --ink:#e6eef4; --sub:#93a7b5;
+      --line:#2a3b47; --accent:#22a7c9; --accent-ink:#06222c; --warn:#f0a04b; --bad:#ff7a6e;
+      --good:#4cc38a; --chip:#1c2b36; --chip-on:#22a7c9; --log-bg:#081017; --log-ink:#8fd8c4;
+      --shadow:0 1px 3px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    line-height:1.55;
+  }
+  button{font-family:inherit;cursor:pointer;min-height:2.25rem}
+  button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 14px 40px}
+
+  /* ---- stats strip ---- */
+  .stats{
+    position:sticky;top:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--line);
+    box-shadow:var(--shadow);
+  }
+  .stats-in{max-width:1180px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .stat{display:flex;flex-direction:column;line-height:1.15}
+  .stat .k{font-size:.68rem;color:var(--sub);letter-spacing:.04em}
+  .stat .v{font-family:var(--mono);font-size:1.12rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .v small{font-size:.72rem;color:var(--sub);font-weight:400}
+  .stats .spacer{flex:1}
+  .pause-btn{
+    border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:9px;
+    padding:6px 14px;font-size:.88rem;font-weight:600;min-height:40px;
+  }
+
+  /* ---- scene banner ---- */
+  .scene{margin:16px 0 12px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline}
+  .scene h1{font-size:1.28rem;margin:0;font-weight:800;letter-spacing:.01em}
+  .scene .memo{color:var(--sub);font-size:.9rem}
+  .scene .memo b{color:var(--ink)}
+  .howto{margin:0 0 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow)}
+  .howto summary{cursor:pointer;font-weight:700;font-size:.92rem;padding:4px 0;min-height:32px}
+  .howto p{margin:6px 0;font-size:.9rem;color:var(--sub)}
+  .howto b{color:var(--ink)}
+
+  /* ---- layout ---- */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+  .layout>*,.bottom>*{min-width:0}
+  @media (min-width:920px){
+    .layout{grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);align-items:start}
+    .rail{position:sticky;top:64px}
+  }
+
+  /* ---- signal cards ---- */
+  .signals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  @media (min-width:640px){.signals{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .sig{
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;
+    box-shadow:var(--shadow);position:relative;overflow:hidden;
+  }
+  .sig::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+  .sig.faulty{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad)}
+  .sig-head{display:flex;align-items:center;gap:6px}
+  .sig-name{font-weight:700;font-size:.92rem}
+  .sig-id{font-family:var(--mono);font-size:.68rem;color:var(--sub)}
+  .sig-toggle{
+    margin-left:auto;border:1px solid var(--line);background:var(--panel2);color:var(--sub);
+    border-radius:7px;font-size:.72rem;padding:2px 9px;min-height:36px;min-width:44px;
+  }
+  .sig-val{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.85rem;font-weight:700;line-height:1.15;margin:2px 0 0}
+  .sig-val .unit{font-size:.8rem;color:var(--sub);font-weight:400;margin-left:3px}
+  .sig canvas{display:block;width:100%;height:52px;margin-top:2px}
+  .sig-hidden{color:var(--sub);font-size:.88rem;padding:26px 0 30px;text-align:center}
+  .fault-badge{
+    display:none;position:absolute;top:8px;right:8px;background:var(--bad);color:#fff;
+    font-size:.7rem;font-weight:700;border-radius:6px;padding:2px 8px;
+  }
+  .sig.faulty .fault-badge{display:block}
+  .sig.faulty .sig-toggle{visibility:hidden}
+
+  /* ---- panels ---- */
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow);margin-bottom:16px}
+  .panel h2{font-size:1rem;margin:0 0 4px}
+  .panel .note{font-size:.82rem;color:var(--sub);margin:0 0 10px}
+  .actions{display:grid;gap:8px}
+  .act-btn{
+    text-align:left;border:1px solid var(--line);background:var(--panel2);color:var(--ink);
+    border-radius:10px;padding:9px 12px;display:flex;align-items:center;gap:10px;width:100%;
+  }
+  .act-btn .t{font-weight:700;font-size:.95rem}
+  .act-btn .d{display:block;font-size:.78rem;color:var(--sub);font-weight:400}
+  .act-btn .cost{margin-left:auto;font-family:var(--mono);font-size:.8rem;color:var(--warn);white-space:nowrap}
+  .act-btn:disabled{opacity:.45;cursor:default}
+  .act-btn.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+
+  .chip-group{margin:10px 0}
+  .chip-group .glabel{font-size:.82rem;font-weight:700;color:var(--sub);margin-bottom:6px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{
+    border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;
+    padding:7px 14px;font-size:.9rem;min-height:40px;
+  }
+  .chip[aria-pressed="true"]{background:var(--chip-on);color:var(--accent-ink);border-color:var(--chip-on);font-weight:700}
+  .chip:disabled{opacity:.5;cursor:default}
+  .submit-btn{
+    width:100%;border:none;background:var(--accent);color:var(--accent-ink);border-radius:10px;
+    padding:13px;font-size:1.02rem;font-weight:800;min-height:52px;margin-top:6px;
+  }
+  .submit-btn:disabled{opacity:.4;cursor:default}
+
+  .result{display:none;border-radius:12px;padding:14px;margin-bottom:16px;border:1px solid var(--line);background:var(--panel);box-shadow:var(--shadow)}
+  .result.show{display:block}
+  .result .verdict{font-size:1.25rem;font-weight:800;margin:0 0 4px}
+  .result.ok .verdict{color:var(--good)}
+  .result.part .verdict{color:var(--warn)}
+  .result.ng .verdict{color:var(--bad)}
+  .result p{margin:5px 0;font-size:.93rem}
+  .result .breakdown{font-family:var(--mono);font-size:.86rem;color:var(--sub);font-variant-numeric:tabular-nums}
+  .next-btn{
+    width:100%;border:none;background:var(--accent);color:var(--accent-ink);border-radius:10px;
+    padding:13px;font-size:1rem;font-weight:800;min-height:52px;margin-top:10px;
+  }
+
+  /* ---- CAN log + hints ---- */
+  .bottom{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:16px}
+  @media (max-width:520px){
+    .sig-id{display:none}
+    .sig-name{font-size:.86rem;white-space:nowrap}
+    .sig-val{font-size:1.55rem}
+    .log{font-size:.66rem}
+  }
+  @media (min-width:920px){.bottom{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
+  .log{
+    background:var(--log-bg);color:var(--log-ink);border-radius:10px;padding:10px 12px;
+    font-family:var(--mono);font-size:.74rem;line-height:1.75;min-height:150px;
+    white-space:pre;overflow:hidden;
+  }
+  .log .dim{opacity:.55}
+  .hints{margin:0;padding-left:1.15em;font-size:.9rem}
+  .hints li{margin:5px 0}
+  .hints b{white-space:nowrap}
+
+  /* ---- shift end ---- */
+  .shift-end{display:none;text-align:center;padding:28px 18px}
+  .shift-end.show{display:block}
+  .rank{font-size:5.2rem;font-weight:900;line-height:1;font-family:var(--mono);color:var(--accent)}
+  .shift-end h2{margin:6px 0 2px;font-size:1.3rem}
+  .shift-end .rows{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:.95rem;color:var(--sub);margin:12px 0}
+  .shift-end .rows div{margin:3px 0}
+  .shift-end .rows b{color:var(--ink)}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
 </head>
 <body>
-  <h1>嘘つきセンサー診断</h1>
-  <p>準備中</p>
+
+<div class="stats">
+  <div class="stats-in">
+    <div class="stat"><span class="k">車両</span><span class="v" id="st-car">1<small> / 5台</small></span></div>
+    <div class="stat"><span class="k">スコア</span><span class="v" id="st-score">0</span></div>
+    <div class="stat"><span class="k">連続正解</span><span class="v" id="st-streak">0</span></div>
+    <div class="stat"><span class="k">レベル</span><span class="v" id="st-level">Lv.1</span></div>
+    <div class="spacer"></div>
+    <button class="pause-btn" id="pause-btn" type="button">一時停止</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="scene">
+    <h1 id="scene-title">走行シーン：—</h1>
+    <span class="memo" id="scene-memo"></span>
+  </div>
+
+  <details class="howto">
+    <summary>遊び方</summary>
+    <p>6つのセンサーのうち<b>1つだけが嘘</b>をついています。数値と波形を見比べて、ほかの信号との関係がおかしいものを探してください。</p>
+    <p>「点検アクション」で車の状態を変えると、正常な信号は連動して動きます。点検1回につき<b>−80点</b>（1台につき最大6回）。故障センサーと故障の種類を選んで診断を提出してください。正解を重ねるとレベルが上がり、故障は微妙になります。<b>5台で1シフト</b>、最後にランクが出ます。</p>
+  </details>
+
+  <div class="layout">
+    <div>
+      <div class="signals" id="signals"></div>
+
+      <div class="bottom">
+        <section class="panel" style="margin-bottom:0">
+          <h2>CANバス ログ</h2>
+          <p class="note">各センサーの生フレーム（表示値そのまま流れます）</p>
+          <div class="log" id="can-log" aria-hidden="true"></div>
+        </section>
+        <section class="panel" style="margin-bottom:0">
+          <h2>正常時の関係（ヒント）</h2>
+          <p class="note">矛盾している信号が嘘つきです。</p>
+          <ul class="hints">
+            <li><b>スロットル↑</b> → 回転数が上がり、車速も追って上がる。減速・停車ではスロットルはほぼ閉じる。</li>
+            <li><b>停車中</b>は車速0、回転数はアイドリング約750rpm。</li>
+            <li><b>水温</b>は暖機後85〜95℃付近で、ゆっくりしか変わらない。跳ねたら異常。</li>
+            <li><b>電圧</b>は走行中13.8〜14.6V。エンジン停止で約12.4V、電気負荷で少し下がる。</li>
+            <li><b>燃料</b>は少しずつ減る一方。急に増えたり跳ねたりしない。</li>
+            <li><b>固着</b>=値が一切動かない／<b>オフセット</b>=常に一定量ずれる／<b>間欠ドロップ</b>=ときどき0へ落ちる／<b>スケール異常</b>=変化が倍・半分になる／<b>ノイズ過大</b>=細かく暴れる。</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+
+    <div class="rail">
+      <section class="panel" id="inspect-panel">
+        <h2>点検アクション</h2>
+        <p class="note" id="inspect-note">1回 −80点／残り6回</p>
+        <div class="actions">
+          <button class="act-btn" id="act-blip" type="button">
+            <span><span class="t">アクセルを踏む</span><span class="d">数秒間スロットルを開ける（停車中は空ぶかし）</span></span>
+            <span class="cost">−80pt</span>
+          </button>
+          <button class="act-btn" id="act-engine" type="button">
+            <span><span class="t">エンジンを切る</span><span class="d">数秒後に自動で再始動する</span></span>
+            <span class="cost">−80pt</span>
+          </button>
+          <button class="act-btn" id="act-load" type="button">
+            <span><span class="t">電気負荷をかける</span><span class="d">ライト＋エアコン＋デフォッガを数秒ON</span></span>
+            <span class="cost">−80pt</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="panel" id="diag-panel">
+        <h2>診断を提出</h2>
+        <div class="chip-group">
+          <div class="glabel">故障しているセンサー</div>
+          <div class="chips" id="sensor-chips"></div>
+        </div>
+        <div class="chip-group">
+          <div class="glabel">故障の種類</div>
+          <div class="chips" id="type-chips"></div>
+        </div>
+        <button class="submit-btn" id="submit-btn" type="button" disabled>診断を提出する</button>
+      </section>
+
+      <section class="result" id="result" aria-live="polite">
+        <p class="verdict" id="result-verdict"></p>
+        <p id="result-answer"></p>
+        <p id="result-why"></p>
+        <p class="breakdown" id="result-score"></p>
+        <button class="next-btn" id="next-btn" type="button">次の車両へ</button>
+      </section>
+
+      <section class="panel shift-end" id="shift-end">
+        <div class="rank" id="rank-letter">S</div>
+        <h2>シフト終了</h2>
+        <div class="rows" id="shift-rows"></div>
+        <button class="next-btn" id="replay-btn" type="button">もう1シフト働く</button>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= 定義 ================= */
+var SENSORS = [
+  {key:"speed",    name:"車速",           unit:"km/h", id:"1A0", color:"#0891b2", dec:0, jitter:0.35, span:44,  min:0, max:190, rawScale:100},
+  {key:"rpm",      name:"エンジン回転数", unit:"rpm",  id:"1A1", color:"#ea7a1e", dec:0, jitter:22,   span:3200,min:0, max:8000,rawScale:4},
+  {key:"throttle", name:"スロットル開度", unit:"%",    id:"1A2", color:"#4d9b2f", dec:0, jitter:0.8,  span:64,  min:0, max:100, rawScale:100},
+  {key:"coolant",  name:"水温",           unit:"℃",    id:"1A3", color:"#d6455b", dec:1, jitter:0.16, span:26,  min:0, max:135, rawScale:10},
+  {key:"voltage",  name:"バッテリー電圧", unit:"V",    id:"1A4", color:"#c79a12", dec:2, jitter:0.035,span:2.6, min:0, max:18,  rawScale:100},
+  {key:"fuel",     name:"燃料残量",       unit:"%",    id:"1A5", color:"#7c5cd6", dec:1, jitter:0.05, span:9,   min:0, max:100, rawScale:100}
+];
+var TYPES = [
+  {key:"stuck",   name:"固着"},
+  {key:"offset",  name:"オフセット"},
+  {key:"dropout", name:"間欠ドロップ"},
+  {key:"scale",   name:"スケール異常"},
+  {key:"noise",   name:"ノイズ過大"}
+];
+var SCENARIOS = [
+  {key:"idle",   name:"停車アイドリング", init:{speed:0,  rpm:750,  throttle:5,  coolant:88, voltage:14.1}, load:5},
+  {key:"cruise", name:"巡航中",           init:{speed:62, rpm:2600, throttle:28, coolant:90, voltage:14.25},load:26},
+  {key:"accel",  name:"加速・減速を繰り返し中", init:{speed:30, rpm:2900, throttle:62, coolant:89, voltage:14.25},load:20},
+  {key:"decel",  name:"減速・加速を繰り返し中", init:{speed:80, rpm:2500, throttle:8,  coolant:89, voltage:14.25},load:20},
+  {key:"hill",   name:"登坂中",           init:{speed:45, rpm:3350, throttle:72, coolant:93, voltage:14.2}, load:66},
+  {key:"city",   name:"市街地走行中",     init:{speed:24, rpm:1900, throttle:30, coolant:89, voltage:14.2}, load:18}
+];
+var RELATION = {
+  speed:"車速はスロットルと回転数に連動し、停車中は0になるはずです。",
+  rpm:"回転数はスロットル開度と車速に連動し、エンジン停止で0になるはずです。",
+  throttle:"スロットルは加速要求で開き、減速・停車ではほぼ閉じるはずです。",
+  coolant:"水温は暖機後85〜95℃付近で、ゆっくりしか変わらないはずです。",
+  voltage:"電圧は走行中13.8〜14.6V、エンジン停止で約12.4V、電気負荷で少し下がるはずです。",
+  fuel:"燃料は少しずつ減る一方で、急に増えたり跳ねたりしないはずです。"
+};
+/* 故障パラメータの基準（レベルで微妙になる） */
+var OFFSET_BASE = {speed:17, rpm:620, throttle:19, coolant:10.5, voltage:1.05, fuel:15};
+var NOISE_BASE  = {speed:6.5, rpm:300, throttle:10, coolant:3.0, voltage:0.42, fuel:2.0};
+var SCALE_BASE  = {speed:[1.45,0.60], rpm:[1.40,0.62], throttle:[1.50,0.55], coolant:[1.17,0.83], voltage:[1.07,0.94], fuel:[1.35,0.65]};
+
+/* ================= 状態 ================= */
+var game = {car:1, score:0, streak:0, bestStreak:0, correct:0, level:1, paused:false, over:false};
+var cs = null; /* 現在のケース */
+var lastCombo = "";
+
+function rand(a,b){return a+Math.random()*(b-a)}
+function clamp(v,a,b){return v<a?a:(v>b?b:v)}
+function pick(arr){return arr[Math.floor(Math.random()*arr.length)]}
+function sensorByKey(k){for(var i=0;i<SENSORS.length;i++)if(SENSORS[i].key===k)return SENSORS[i];}
+function typeName(k){for(var i=0;i<TYPES.length;i++)if(TYPES[i].key===k)return TYPES[i].name;}
+
+/* ================= ケース生成 ================= */
+function allowedTypes(scenarioKey, sensorKey){
+  /* 停車中は車速0が正解なので、0のままになる故障は出題しない */
+  if(scenarioKey==="idle" && sensorKey==="speed") return ["offset","noise"];
+  return ["stuck","offset","dropout","scale","noise"];
+}
+function newCase(){
+  var scenario, sensor, type, combo, guard=0;
+  do{
+    scenario = pick(SCENARIOS);
+    sensor = pick(SENSORS);
+    type = pick(allowedTypes(scenario.key, sensor.key));
+    combo = scenario.key+"/"+sensor.key+"/"+type;
+    guard++;
+  }while(combo===lastCombo && guard<20);
+  lastCombo = combo;
+
+  var lv = game.level;
+  var subtle = [1, 0.82, 0.66, 0.52, 0.42][lv-1] || 0.42;
+
+  var fuelTrue = rand(35,80);
+  var memoFuel = Math.round((fuelTrue + rand(-1.5,1.5))/5)*5;
+
+  var fault = {sensor:sensor.key, type:type};
+  if(type==="offset"){
+    var signs = [1,-1];
+    if(sensor.key==="throttle" && scenario.key==="idle") signs=[1];
+    if(sensor.key==="speed" && scenario.key==="idle") signs=[1];
+    if(sensor.key==="rpm" && scenario.key==="idle") signs=[1];
+    if(sensor.key==="fuel" && fuelTrue>72) signs=[-1];
+    if(sensor.key==="fuel" && fuelTrue<42) signs=[1];
+    fault.delta = OFFSET_BASE[sensor.key]*subtle*pick(signs);
+  }else if(type==="scale"){
+    var pair = SCALE_BASE[sensor.key];
+    var f = pick(pair);
+    fault.factor = 1 + (f-1)* (0.55+0.45*subtle); /* レベルが上がるほど1に近づく */
+    if(sensor.key==="fuel" && fuelTrue>72 && fault.factor>1) fault.factor = 1-(fault.factor-1);
+    if(sensor.key==="fuel" && fuelTrue<42 && fault.factor<1) fault.factor = 1+(1-fault.factor);
+  }else if(type==="noise"){
+    fault.amp = NOISE_BASE[sensor.key]*(0.45+0.55*subtle);
+  }else if(type==="dropout"){
+    fault.period = rand(2.6,4.2) + (lv-1)*0.7;   /* レベルが上がるほど間隔が空く */
+    fault.width  = rand(0.35,0.7) * (1-(lv-1)*0.1);
+    fault.nextAt = rand(1.2,2.5);
+    fault.until = -1;
+  }
+
+  var trueVal = {};
+  SENSORS.forEach(function(s){ trueVal[s.key] = scenario.init[s.key]; });
+  trueVal.fuel = fuelTrue;
+  if(type==="stuck") fault.frozen = trueVal[sensor.key];
+
+  cs = {
+    scenario:scenario, fault:fault, memoFuel:memoFuel,
+    t:0, true:trueVal, disp:{}, history:{},
+    engineOn:true, blipUntil:-1, engineOffUntil:-1, loadUntil:-1,
+    inspections:0, submitted:false, selSensor:null, selType:null,
+    logCounter:0, logTimer:0, noiseWalk:0
+  };
+  SENSORS.forEach(function(s){ cs.history[s.key]=[]; cs.disp[s.key]=trueVal[s.key]; });
+  /* 波形が最初から読めるよう、直近の履歴を初期値まわりで埋める */
+  for(var pi=0; pi<110; pi++){
+    SENSORS.forEach(function(s){
+      var val;
+      if(s.key===cs.fault.sensor){
+        if(cs.fault.type==="dropout") val = Math.random()<0.07 ? 0 : trueVal[s.key]+(Math.random()*2-1)*s.jitter;
+        else val = applyFault(s, trueVal[s.key]);
+      }else{
+        val = trueVal[s.key]+(Math.random()*2-1)*s.jitter;
+      }
+      cs.history[s.key].push(clamp(val,s.min,s.max));
+    });
+  }
+
+  /* UI初期化 */
+  document.getElementById("scene-title").textContent = "走行シーン：" + scenario.name;
+  document.getElementById("scene-memo").innerHTML =
+    "入庫メモ：暖機済み／燃料は約<b>" + memoFuel + "%</b>（給油記録より）／バッテリーは正常";
+  document.getElementById("result").className = "result";
+  document.getElementById("shift-end").className = "panel shift-end";
+  document.getElementById("diag-panel").style.display = "";
+  document.getElementById("inspect-panel").style.display = "";
+  SENSORS.forEach(function(s){
+    var el = document.getElementById("sig-"+s.key);
+    el.classList.remove("faulty");
+  });
+  buildChips();
+  updateStats(); updateInspectUI(); updateSubmit();
+  document.getElementById("can-log").innerHTML = "";
+}
+
+/* ================= シミュレーション ================= */
+function targetSpeed(t){
+  switch(cs.scenario.key){
+    case "idle":   return 0;
+    case "cruise": return 62 + 5*Math.sin(t*0.22);
+    case "accel":  return 55 - 28*Math.cos(t*0.16);
+    case "decel":  return 55 + 28*Math.cos(t*0.16);
+    case "hill":   return 44 + 4*Math.sin(t*0.30);
+    case "city":   return Math.max(0, 22 + 20*Math.sin(t*0.28));
+  }
+  return 0;
+}
+function step(dt){
+  cs.t += dt;
+  var v = cs.true, t = cs.t;
+  var blipping = t < cs.blipUntil;
+  var loading  = t < cs.loadUntil;
+  if(cs.engineOffUntil>0 && t>=cs.engineOffUntil){ cs.engineOn = true; cs.engineOffUntil = -1; }
+
+  var tgt = targetSpeed(t);
+  /* スロットル */
+  var thrTgt;
+  if(!cs.engineOn) thrTgt = 0;
+  else if(blipping) thrTgt = 82;
+  else if(tgt<1 && v.speed<1) thrTgt = 5 + (loading?3:0);
+  else thrTgt = clamp(cs.scenario.load + (tgt-v.speed)*2.4 + (loading?4:0), 2, 92);
+  v.throttle += (thrTgt - v.throttle) * Math.min(1, dt*3.2);
+
+  /* 車速 */
+  if(!cs.engineOn){
+    v.speed = Math.max(0, v.speed - (0.7 + v.speed*0.012)*dt);
+  }else if(blipping && cs.scenario.key!=="idle"){
+    v.speed += 3.6*dt; /* 約3.6km/h/sで加速 */
+  }else if(cs.scenario.key==="idle"){
+    v.speed = 0;
+  }else{
+    var diff = tgt - v.speed;
+    var rate = diff>0 ? (0.5 + v.throttle*0.045) : 2.6;
+    v.speed += clamp(diff, -rate*dt, rate*dt);
+  }
+  v.speed = clamp(v.speed, 0, 150);
+
+  /* 回転数 */
+  var rpmTgt;
+  if(!cs.engineOn) rpmTgt = 0;
+  else if(v.speed<2) rpmTgt = blipping ? 4300 : (loading?850:750);
+  else rpmTgt = 1100 + v.speed*22 + v.throttle*10 + (cs.scenario.key==="hill"?380:0);
+  v.rpm += (rpmTgt - v.rpm) * Math.min(1, dt*(cs.engineOn?2.4:1.6));
+
+  /* 水温 */
+  var coolTgt = cs.engineOn ? 86.5 + v.throttle*0.07 + (cs.scenario.key==="hill"?2.5:0) : 62;
+  v.coolant += (coolTgt - v.coolant) * dt * 0.010;
+
+  /* 電圧 */
+  var voltTgt = cs.engineOn ? 14.25 - (loading?0.55:0) - (v.rpm<900?0.12:0)
+                            : 12.45 - (loading?0.35:0);
+  v.voltage += (voltTgt - v.voltage) * Math.min(1, dt*2.2);
+
+  /* 燃料（時間圧縮表示） */
+  if(cs.engineOn) v.fuel = Math.max(0, v.fuel - (0.010 + v.throttle*0.00045)*dt);
+
+  /* 表示値（故障を適用） */
+  SENSORS.forEach(function(s){
+    var val = v[s.key] + (Math.random()*2-1)*s.jitter;
+    if(s.key===cs.fault.sensor && !cs.submittedReveal){
+      val = applyFault(s, v[s.key]);
+    }else if(s.key===cs.fault.sensor && cs.submittedReveal){
+      val = applyFault(s, v[s.key]); /* 提出後も故障表示のまま観察できる */
+    }
+    cs.disp[s.key] = clamp(val, s.min, s.max);
+    var h = cs.history[s.key];
+    h.push(cs.disp[s.key]);
+    if(h.length>140) h.shift();
+  });
+
+  /* CANログ */
+  cs.logTimer += dt;
+  if(cs.logTimer>=0.42){ cs.logTimer=0; pushLog(); }
+}
+function applyFault(s, trueVal){
+  var f = cs.fault;
+  switch(f.type){
+    case "stuck": return f.frozen;
+    case "offset": return trueVal + f.delta + (Math.random()*2-1)*s.jitter;
+    case "scale": {
+      var anchor = (s.key==="coolant") ? 20 : 0;
+      return anchor + (trueVal-anchor)*f.factor + (Math.random()*2-1)*s.jitter;
+    }
+    case "noise": {
+      cs.noiseWalk = clamp(cs.noiseWalk + (Math.random()*2-1)*f.amp*0.9, -f.amp, f.amp);
+      return trueVal + cs.noiseWalk + (Math.random()*2-1)*f.amp*0.35;
+    }
+    case "dropout": {
+      if(cs.t>=f.nextAt && cs.t>f.until){
+        f.until = cs.t + f.width;
+        f.nextAt = cs.t + f.period*rand(0.75,1.3);
+      }
+      if(cs.t<=f.until) return 0;
+      return trueVal + (Math.random()*2-1)*s.jitter;
+    }
+  }
+  return trueVal;
+}
+
+/* ================= CANログ ================= */
+function hex2(n){ var h=Math.round(n).toString(16).toUpperCase(); return (h.length<2?"0":"")+h; }
+function pushLog(){
+  var s = SENSORS[cs.logCounter % SENSORS.length];
+  cs.logCounter++;
+  var raw = Math.max(0, Math.round(cs.disp[s.key]*s.rawScale));
+  var now = new Date();
+  var ts = [now.getHours(),now.getMinutes(),now.getSeconds()].map(function(n){return (n<10?"0":"")+n}).join(":")
+         + "." + Math.floor(now.getMilliseconds()/100);
+  var bytes = [hex2(raw>>8), hex2(raw&255), hex2(cs.logCounter&255), "00",
+               hex2((raw>>4)&255), "FF", "00", hex2((raw + cs.logCounter)&255)].join(" ");
+  var line = '<span class="dim">'+ts+'</span> '+s.id+' '+bytes;
+  var log = document.getElementById("can-log");
+  var lines = log.innerHTML ? log.innerHTML.split("\n") : [];
+  lines.push(line);
+  while(lines.length>8) lines.shift();
+  log.innerHTML = lines.join("\n");
+}
+
+/* ================= 描画 ================= */
+function buildSignalCards(){
+  var wrap = document.getElementById("signals");
+  SENSORS.forEach(function(s){
+    var card = document.createElement("div");
+    card.className = "sig"; card.id = "sig-"+s.key;
+    card.style.setProperty("--c", s.color);
+    card.innerHTML =
+      '<div class="sig-head"><span class="sig-name">'+s.name+'</span>' +
+      '<span class="sig-id">ID '+s.id+'</span>' +
+      '<button type="button" class="sig-toggle" id="toggle-'+s.key+'" aria-label="'+s.name+'の表示を切り替え">隠す</button></div>' +
+      '<div class="fault-badge">故障センサー</div>' +
+      '<div id="body-'+s.key+'">' +
+        '<div class="sig-val"><span id="val-'+s.key+'">—</span><span class="unit">'+s.unit+'</span></div>' +
+        '<canvas id="cv-'+s.key+'" aria-label="'+s.name+'の波形"></canvas>' +
+      '</div>' +
+      '<div class="sig-hidden" id="hidden-'+s.key+'" style="display:none">非表示中</div>';
+    wrap.appendChild(card);
+    document.getElementById("toggle-"+s.key).addEventListener("click", function(){
+      var body = document.getElementById("body-"+s.key);
+      var hid = document.getElementById("hidden-"+s.key);
+      var showing = body.style.display!=="none";
+      body.style.display = showing ? "none" : "";
+      hid.style.display = showing ? "" : "none";
+      this.textContent = showing ? "表示" : "隠す";
+    });
+  });
+}
+function drawSpark(s){
+  var cv = document.getElementById("cv-"+s.key);
+  if(!cv || cv.offsetParent===null && document.getElementById("body-"+s.key).style.display==="none") return;
+  var w = cv.clientWidth, h = cv.clientHeight;
+  if(w===0) return;
+  var dpr = Math.min(2, window.devicePixelRatio||1);
+  if(cv.width!==Math.round(w*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
+  var ctx = cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  var hist = cs.history[s.key];
+  if(hist.length<2) return;
+  var mn=Math.min.apply(null,hist), mx=Math.max.apply(null,hist);
+  var mid=(mn+mx)/2, span=Math.max(mx-mn, s.span);
+  mn=mid-span/2; mx=mid+span/2;
+  /* グリッド */
+  ctx.strokeStyle = "rgba(128,150,165,.25)"; ctx.lineWidth=1;
+  for(var i=1;i<3;i++){ var y=h*i/3; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+  ctx.strokeStyle = s.color; ctx.lineWidth=2; ctx.lineJoin="round";
+  ctx.beginPath();
+  for(var j=0;j<hist.length;j++){
+    var x = w*j/139;
+    var yy = h-3 - (hist[j]-mn)/(mx-mn)*(h-6);
+    if(j===0) ctx.moveTo(x,yy); else ctx.lineTo(x,yy);
+  }
+  ctx.stroke();
+}
+function render(){
+  SENSORS.forEach(function(s){
+    document.getElementById("val-"+s.key).textContent = cs.disp[s.key].toFixed(s.dec);
+    drawSpark(s);
+  });
+  /* 点検ボタンの有効状態 */
+  var t = cs.t;
+  document.getElementById("act-blip").classList.toggle("active", t<cs.blipUntil);
+  document.getElementById("act-engine").classList.toggle("active", !cs.engineOn);
+  document.getElementById("act-load").classList.toggle("active", t<cs.loadUntil);
+  refreshActionDisabled();
+}
+function refreshActionDisabled(){
+  var noMore = cs.inspections>=6 || cs.submitted || game.over;
+  document.getElementById("act-blip").disabled   = noMore || !cs.engineOn || cs.t<cs.blipUntil;
+  document.getElementById("act-engine").disabled = noMore || !cs.engineOn;
+  document.getElementById("act-load").disabled   = noMore || cs.t<cs.loadUntil;
+}
+
+/* ================= UI ================= */
+function updateStats(){
+  document.getElementById("st-car").innerHTML = Math.min(game.car,5)+"<small> / 5台</small>";
+  document.getElementById("st-score").textContent = game.score;
+  document.getElementById("st-streak").textContent = game.streak;
+  document.getElementById("st-level").textContent = "Lv."+game.level;
+}
+function updateInspectUI(){
+  document.getElementById("inspect-note").textContent =
+    "1回 −80点／残り"+Math.max(0,6-cs.inspections)+"回（使用 "+cs.inspections+"回）";
+}
+function buildChips(){
+  var sc = document.getElementById("sensor-chips");
+  var tc = document.getElementById("type-chips");
+  sc.innerHTML=""; tc.innerHTML="";
+  SENSORS.forEach(function(s){
+    var b=document.createElement("button");
+    b.type="button"; b.className="chip"; b.textContent=s.name; b.setAttribute("aria-pressed","false");
+    b.addEventListener("click", function(){
+      cs.selSensor=s.key;
+      Array.prototype.forEach.call(sc.children,function(c){c.setAttribute("aria-pressed","false")});
+      b.setAttribute("aria-pressed","true");
+      updateSubmit();
+    });
+    sc.appendChild(b);
+  });
+  TYPES.forEach(function(ty){
+    var b=document.createElement("button");
+    b.type="button"; b.className="chip"; b.textContent=ty.name; b.setAttribute("aria-pressed","false");
+    b.addEventListener("click", function(){
+      cs.selType=ty.key;
+      Array.prototype.forEach.call(tc.children,function(c){c.setAttribute("aria-pressed","false")});
+      b.setAttribute("aria-pressed","true");
+      updateSubmit();
+    });
+    tc.appendChild(b);
+  });
+}
+function updateSubmit(){
+  document.getElementById("submit-btn").disabled = !(cs.selSensor && cs.selType) || cs.submitted;
+}
+function useInspection(kind){
+  if(cs.inspections>=6 || cs.submitted || game.over || game.paused) return;
+  if(kind==="blip"){ if(!cs.engineOn || cs.t<cs.blipUntil) return; cs.blipUntil = cs.t+3.5; }
+  if(kind==="engine"){ if(!cs.engineOn) return; cs.engineOn=false; cs.blipUntil=-1; cs.engineOffUntil=cs.t+4.5; }
+  if(kind==="load"){ if(cs.t<cs.loadUntil) return; cs.loadUntil = cs.t+5; }
+  cs.inspections++;
+  updateInspectUI(); refreshActionDisabled();
+}
+
+/* ================= 診断・採点 ================= */
+function explain(){
+  var f=cs.fault, s=sensorByKey(f.sensor);
+  var head = "故障は「"+s.name+"」の「"+typeName(f.type)+"」でした。";
+  var detail="";
+  if(f.type==="stuck"){
+    detail = s.name+"は"+f.frozen.toFixed(s.dec)+s.unit+"のまま一切変化していませんでした。正常な信号には小さな揺らぎがあり、状態変化にも連動します。";
+  }else if(f.type==="offset"){
+    detail = s.name+"は常に約"+(f.delta>0?"+":"")+f.delta.toFixed(s.dec)+s.unit+"ずれて表示されていました。動き方自体は正常でも、絶対値がほかの信号や入庫メモと合いません。";
+  }else if(f.type==="dropout"){
+    detail = s.name+"は数秒おきに一瞬0へ落ちていました。実物の量が一瞬で消えて戻ることはありません。";
+  }else if(f.type==="scale"){
+    detail = s.name+"の変化が約"+f.factor.toFixed(2)+"倍に"+(f.factor>1?"増幅":"縮小")+"されていました。動く方向は合っていても、変化量や絶対値がほかの信号と釣り合いません。";
+  }else if(f.type==="noise"){
+    detail = s.name+"は短時間に±"+f.amp.toFixed(s.dec)+s.unit+"も暴れていました。この速さで実物が変化することはありません。";
+  }
+  return {head:head, why:detail+" "+RELATION[f.sensor]};
+}
+function submit(){
+  if(cs.submitted || !cs.selSensor || !cs.selType) return;
+  cs.submitted = true; cs.submittedReveal = true;
+  var sensorOk = cs.selSensor===cs.fault.sensor;
+  var typeOk = cs.selType===cs.fault.type;
+  var base = (sensorOk&&typeOk)?1000 : sensorOk?400 : typeOk?100 : 0;
+  var streakBonus = (sensorOk&&typeOk) ? game.streak*50 : 0;
+  var cost = cs.inspections*80;
+  var gained = Math.max(0, base + streakBonus - cost);
+  game.score += gained;
+  if(sensorOk&&typeOk){
+    game.streak++; game.correct++;
+    game.bestStreak = Math.max(game.bestStreak, game.streak);
+    game.level = Math.min(5, 1+game.correct);
+  }else{
+    game.streak = 0;
+  }
+  document.getElementById("sig-"+cs.fault.sensor).classList.add("faulty");
+  Array.prototype.forEach.call(document.querySelectorAll(".chip"),function(c){c.disabled=true});
+  document.getElementById("submit-btn").disabled = true;
+  refreshActionDisabled();
+
+  var ex = explain();
+  var res = document.getElementById("result");
+  res.className = "result show " + ((sensorOk&&typeOk)?"ok":(sensorOk||typeOk)?"part":"ng");
+  document.getElementById("result-verdict").textContent =
+    (sensorOk&&typeOk) ? "正解！" : sensorOk ? "センサーは正解、種類が違いました" :
+    typeOk ? "種類は合っていましたが、センサーが違いました" : "不正解…";
+  document.getElementById("result-answer").textContent = ex.head;
+  document.getElementById("result-why").textContent = ex.why;
+  document.getElementById("result-score").textContent =
+    "基本"+base+"点" + (streakBonus? " ＋ 連続ボーナス"+streakBonus+"点":"") +
+    " − 点検"+cost+"点 ＝ +" + gained + "点（合計 "+game.score+"点）";
+  document.getElementById("next-btn").textContent = game.car>=5 ? "シフト結果を見る" : "次の車両へ";
+  updateStats();
+  res.scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+function nextCar(){
+  if(game.car>=5){ endShift(); return; }
+  game.car++;
+  newCase();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+function endShift(){
+  game.over = true;
+  document.getElementById("result").className="result";
+  document.getElementById("diag-panel").style.display="none";
+  document.getElementById("inspect-panel").style.display="none";
+  var rank = game.score>=4200?"S":game.score>=3300?"A":game.score>=2200?"B":"C";
+  var comment = {S:"一流の診断士。嘘つきセンサーは逃げられません。",
+                 A:"頼れる診断士。あと一歩で一流です。",
+                 B:"まずまず。点検の使いどころを絞ると伸びます。",
+                 C:"修行中。ヒントの「正常時の関係」を意識してみましょう。"}[rank];
+  document.getElementById("rank-letter").textContent = rank;
+  document.getElementById("shift-rows").innerHTML =
+    "<div>スコア <b>"+game.score+"</b> 点</div>" +
+    "<div>完全正解 <b>"+game.correct+" / 5</b> 台</div>" +
+    "<div>最大連続正解 <b>"+game.bestStreak+"</b></div>" +
+    "<div style='font-family:var(--sans);color:var(--ink)'>"+comment+"</div>";
+  var el=document.getElementById("shift-end");
+  el.className="panel shift-end show";
+  el.scrollIntoView({behavior:"smooth", block:"center"});
+  refreshActionDisabled();
+}
+function replay(){
+  game = {car:1, score:0, streak:0, bestStreak:0, correct:0, level:1, paused:false, over:false};
+  document.getElementById("pause-btn").textContent="一時停止";
+  newCase();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+
+/* ================= 起動 ================= */
+buildSignalCards();
+newCase();
+document.getElementById("act-blip").addEventListener("click",function(){useInspection("blip")});
+document.getElementById("act-engine").addEventListener("click",function(){useInspection("engine")});
+document.getElementById("act-load").addEventListener("click",function(){useInspection("load")});
+document.getElementById("submit-btn").addEventListener("click",submit);
+document.getElementById("next-btn").addEventListener("click",nextCar);
+document.getElementById("replay-btn").addEventListener("click",replay);
+document.getElementById("pause-btn").addEventListener("click",function(){
+  game.paused=!game.paused;
+  this.textContent = game.paused ? "再開" : "一時停止";
+});
+var lastTs = performance.now();
+setInterval(function(){
+  var now = performance.now();
+  var dt = Math.min(0.25,(now-lastTs)/1000);
+  lastTs = now;
+  if(game.paused) return;
+  step(dt);
+  render();
+},100);
+render();
+</script>
 </body>
 </html>

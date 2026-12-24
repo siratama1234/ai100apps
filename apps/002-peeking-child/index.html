@@ -1,12 +1,715 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>画面から覗く子</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>画面から覗く子</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    color: #f2ecff;
+    background:
+      radial-gradient(90% 60% at 50% 0%, #3a3358 0%, transparent 60%),
+      linear-gradient(180deg, #241f3d 0%, #1a162e 68%, #120e20 100%);
+    display: grid;
+    grid-template-rows: auto auto;
+    align-content: center;
+    height: 100dvh;
+    overflow: hidden;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    user-select: none;
+  }
+
+  /* ---------- room & monitor ---------- */
+  .room {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 18px 12px 4px;
+    min-height: 0;
+  }
+  .room::after { /* floor */
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 13%;
+    background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.35));
+    border-top: 1px solid rgba(255,255,255,.07);
+    pointer-events: none;
+  }
+  .monitor-wrap { position: relative; width: min(94vw, 880px); }
+  .monitor {
+    position: relative;
+    padding: clamp(12px, 2.4vmin, 22px);
+    border-radius: clamp(20px, 4vmin, 34px);
+    background: linear-gradient(155deg, #4a4560, #2c2842 55%, #211c36);
+    box-shadow:
+      inset 0 2px 0 rgba(255,255,255,.22),
+      inset 0 -3px 8px rgba(0,0,0,.45),
+      0 34px 70px rgba(0,0,0,.55),
+      0 0 90px rgba(120,140,255,.16);
+  }
+  .monitor.shake { animation: shake .5s ease-in-out; }
+  @keyframes shake {
+    0%,100% { transform: translate(0,0) rotate(0); }
+    20% { transform: translate(-5px,2px) rotate(-.5deg); }
+    45% { transform: translate(5px,-2px) rotate(.5deg); }
+    70% { transform: translate(-3px,1px) rotate(-.3deg); }
+  }
+  .led {
+    position: absolute; right: 26px; bottom: 7px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #8ef0c1; box-shadow: 0 0 8px #8ef0c1;
+  }
+  .stand { width: 120px; height: 26px; margin: 0 auto; background: linear-gradient(180deg,#2c2842,#1c1830); }
+  .base {
+    width: min(46%, 300px); height: 14px; margin: 0 auto; border-radius: 999px;
+    background: linear-gradient(180deg,#3a3454,#211c36);
+    box-shadow: 0 12px 24px rgba(0,0,0,.5);
+  }
+
+  /* ---------- the screen (quiet static + clock) ---------- */
+  .screen {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    max-height: 62dvh;
+    margin: 0 auto;
+    width: 100%;
+    border-radius: clamp(12px, 2.6vmin, 20px);
+    overflow: hidden;
+    background:
+      radial-gradient(120% 100% at 50% 0%, #46507a 0%, transparent 55%),
+      linear-gradient(165deg, #333d63 0%, #232a4a 52%, #171d38 100%);
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,.5), inset 0 0 70px rgba(6,8,24,.75);
+    touch-action: manipulation;
+  }
+  @media (max-width: 560px) {
+    .screen { aspect-ratio: 4 / 3.6; max-height: 58dvh; }
+  }
+  .screen::before { /* faint static */
+    content: ""; position: absolute; inset: -40px; z-index: 3; pointer-events: none;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 4px),
+      radial-gradient(rgba(255,255,255,.16) .8px, transparent 1.1px);
+    background-size: auto, auto, 7px 7px;
+    opacity: .5;
+    animation: staticShift .45s steps(3) infinite;
+  }
+  @keyframes staticShift {
+    0% { transform: translate(0,0); }
+    33% { transform: translate(-9px,6px); }
+    66% { transform: translate(7px,-8px); }
+    100% { transform: translate(0,0); }
+  }
+  .screen::after { /* glass sheen + vignette, above the girl: she is behind the glass */
+    content: ""; position: absolute; inset: 0; z-index: 9; pointer-events: none;
+    background:
+      linear-gradient(115deg, rgba(255,255,255,.13) 0%, transparent 34%),
+      radial-gradient(115% 115% at 50% 50%, transparent 62%, rgba(4,6,18,.5) 100%);
+  }
+  .clock {
+    position: absolute; top: 14px; right: 18px; z-index: 5;
+    font-size: clamp(15px, 3.4vmin, 22px); font-weight: 700; letter-spacing: .14em;
+    color: rgba(232,238,255,.82);
+    text-shadow: 0 0 12px rgba(150,180,255,.8);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .clock small { display: block; font-size: .52em; letter-spacing: .3em; opacity: .65; text-align: right; }
+
+  /* ---------- the girl, peeking from an edge ---------- */
+  .anchor {
+    position: absolute; z-index: 4;
+    width: clamp(158px, 34vmin, 268px);
+    aspect-ratio: 320 / 320;
+    transform: translate(-50%, -100%) rotate(var(--rot, 0deg));
+    transform-origin: 50% 100%;
+    transition: left .7s cubic-bezier(.45,1.35,.4,1), top .7s cubic-bezier(.45,1.35,.4,1), opacity .18s ease;
+  }
+  .slider {
+    width: 100%; height: 100%;
+    transform: translateY(108%);
+    transition: transform .85s cubic-bezier(.34,1.4,.4,1);
+    will-change: transform;
+  }
+  .tilt { width: 100%; height: 100%; transition: transform .35s ease; }
+  .bob { width: 100%; height: 100%; animation: bob 3.4s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  .bob.jump { animation: jump .55s cubic-bezier(.3,1.6,.4,1); }
+  @keyframes jump {
+    0% { transform: translateY(0) scale(1,1); }
+    35% { transform: translateY(-34px) scale(.96,1.05); }
+    65% { transform: translateY(4px) scale(1.05,.94); }
+    100% { transform: translateY(0) scale(1,1); }
+  }
+  .bob.wiggle { animation: wiggle .5s ease-in-out; }
+  @keyframes wiggle {
+    0%,100% { transform: rotate(0); }
+    25% { transform: rotate(-5deg); }
+    60% { transform: rotate(5deg); }
+    85% { transform: rotate(-2deg); }
+  }
+  .girl {
+    width: 100%; height: 100%; display: block; overflow: visible;
+    cursor: pointer;
+    filter: drop-shadow(0 12px 20px rgba(5,8,24,.45));
+  }
+  .girl .fur { fill: #fffaf1; }
+  .girl .fur-shade { fill: #f3e4d3; }
+  .girl .inner-ear { fill: #ffb3c9; }
+  .girl .blush { fill: #ff9eb5; opacity: .5; transition: opacity .3s ease; }
+  .girl.excited .blush { opacity: .95; }
+  .eye { transform-box: fill-box; transform-origin: center; transition: transform .09s ease; }
+  .girl.blink .eye { transform: scaleY(.08); }
+  .girl.happy-eyes .eye { transform: scaleY(.5); }
+  .pupils { transition: transform .18s ease-out; }
+  #brows { transition: transform .2s ease; }
+  .girl.surprised #brows { transform: translateY(-8px); }
+  .tuft { transform-box: fill-box; transform-origin: bottom center; animation: sway 3s ease-in-out infinite; }
+  @keyframes sway { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(6deg); } }
+
+  /* ---------- speech bubble ---------- */
+  .bubble {
+    position: absolute; z-index: 10; left: 50%; top: 30%;
+    transform: translate(-50%,-50%) scale(.6);
+    background: #fffaf1; color: #46304f;
+    font-weight: 800; font-size: clamp(15px, 3.8vmin, 20px);
+    padding: 11px 19px; border-radius: 22px;
+    box-shadow: 0 10px 26px rgba(5,8,24,.4);
+    opacity: 0; pointer-events: none; white-space: nowrap;
+    transition: left .7s cubic-bezier(.45,1.3,.4,1), top .7s cubic-bezier(.45,1.3,.4,1),
+                opacity .25s ease, transform .35s cubic-bezier(.34,1.6,.4,1);
+  }
+  .bubble.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+
+  .particle {
+    position: absolute; z-index: 11; pointer-events: none;
+    line-height: 1; transform: translate(-50%,-50%);
+  }
+
+  /* ---------- the same girl, walking outside the frame ---------- */
+  .walker {
+    position: absolute; z-index: 12;
+    width: clamp(74px, 15vmin, 108px);
+    aspect-ratio: 320 / 320;
+    bottom: 6px; left: -130px;
+    opacity: 0; pointer-events: none;
+    filter: drop-shadow(0 10px 14px rgba(0,0,0,.45));
+  }
+  .walker .w-bob { width: 100%; height: 100%; animation: wBob .38s ease-in-out infinite; }
+  @keyframes wBob { 0%,100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-7px) rotate(2.5deg); } }
+  .walker svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+  /* ---------- controls: three buttons, one small line ---------- */
+  .bar {
+    padding: 8px 14px 16px;
+    display: flex; flex-wrap: wrap; gap: 10px;
+    align-items: center; justify-content: center;
+  }
+  .bar button {
+    font-family: inherit; font-weight: 800; font-size: 16px;
+    min-height: 52px; padding: 12px 30px; border-radius: 999px; border: 0; cursor: pointer;
+    background: #3a3358; color: #f2ecff;
+    box-shadow: 0 4px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.18);
+    transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
+  }
+  .bar button:hover { filter: brightness(1.18); }
+  .bar button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.4); }
+  .bar button.primary { background: #ff8fab; color: #4a1430; }
+  .bar .note {
+    width: 100%; text-align: center; margin: 2px 0 0;
+    font-size: 12.5px; font-weight: 700; color: rgba(242,236,255,.5);
+  }
+  @media (max-width: 560px) {
+    .bar button { flex: 1 1 auto; padding: 12px 14px; font-size: 15px; }
+    .stand { height: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bob, .tuft, .screen::before, .walker .w-bob { animation: none; }
+    .slider, .anchor, .bubble { transition-duration: .15s; }
+  }
+</style>
 </head>
 <body>
-  <h1>画面から覗く子</h1>
-  <p>準備中</p>
+
+<main class="room" id="room">
+  <div class="monitor-wrap" id="monitorWrap">
+    <div class="monitor" id="monitor">
+      <div class="screen" id="screen" aria-label="テレビ画面。縁から小さな子が覗きます">
+        <div class="clock"><span id="clockTime">--:--</span><small id="clockDay"></small></div>
+
+        <div class="anchor" id="anchor">
+          <div class="slider" id="slider">
+            <div class="tilt" id="tilt">
+              <div class="bob" id="bob">
+                <svg class="girl" id="girl" viewBox="0 0 320 320" role="img"
+                     aria-label="画面から覗く白い子。タップすると反応します">
+                  <!-- short ears -->
+                  <g>
+                    <ellipse class="fur" cx="86" cy="62" rx="34" ry="46" transform="rotate(-18 86 62)"/>
+                    <ellipse class="inner-ear" cx="88" cy="68" rx="17" ry="29" transform="rotate(-18 88 68)"/>
+                    <ellipse class="fur" cx="234" cy="62" rx="34" ry="46" transform="rotate(18 234 62)"/>
+                    <ellipse class="inner-ear" cx="232" cy="68" rx="17" ry="29" transform="rotate(18 232 68)"/>
+                  </g>
+                  <!-- round white body -->
+                  <ellipse class="fur" cx="160" cy="182" rx="120" ry="126"/>
+                  <ellipse class="fur-shade" cx="160" cy="272" rx="88" ry="38" opacity=".55"/>
+                  <ellipse cx="160" cy="238" rx="58" ry="50" fill="#fff3e2"/>
+                  <!-- head tuft -->
+                  <g class="tuft" fill="none" stroke="#fffaf1" stroke-width="11" stroke-linecap="round">
+                    <path d="M160 62 C156 42 170 30 186 34"/>
+                    <path d="M146 64 C138 48 146 34 158 30"/>
+                  </g>
+                  <!-- brows -->
+                  <g id="brows" fill="none" stroke="#b08968" stroke-width="6" stroke-linecap="round">
+                    <path d="M94 122 Q114 113 134 120"/>
+                    <path d="M186 120 Q206 113 226 122"/>
+                  </g>
+                  <!-- big eyes -->
+                  <g class="eye">
+                    <ellipse cx="114" cy="162" rx="21" ry="29" fill="#ffffff"/>
+                    <g class="pupils">
+                      <ellipse cx="114" cy="166" rx="15" ry="23" fill="#3a2436"/>
+                      <ellipse cx="114" cy="174" rx="15" ry="12" fill="#8a4a72" opacity=".8"/>
+                      <circle cx="108" cy="155" r="6.5" fill="#ffffff"/>
+                      <circle cx="121" cy="176" r="3.5" fill="#ffffff" opacity=".9"/>
+                    </g>
+                    <path d="M91 154 Q114 128 137 154" fill="none" stroke="#3a2436" stroke-width="8" stroke-linecap="round"/>
+                  </g>
+                  <g class="eye">
+                    <ellipse cx="206" cy="162" rx="21" ry="29" fill="#ffffff"/>
+                    <g class="pupils">
+                      <ellipse cx="206" cy="166" rx="15" ry="23" fill="#3a2436"/>
+                      <ellipse cx="206" cy="174" rx="15" ry="12" fill="#8a4a72" opacity=".8"/>
+                      <circle cx="200" cy="155" r="6.5" fill="#ffffff"/>
+                      <circle cx="213" cy="176" r="3.5" fill="#ffffff" opacity=".9"/>
+                    </g>
+                    <path d="M183 154 Q206 128 229 154" fill="none" stroke="#3a2436" stroke-width="8" stroke-linecap="round"/>
+                  </g>
+                  <!-- blush -->
+                  <ellipse class="blush" cx="82" cy="202" rx="20" ry="11"/>
+                  <ellipse class="blush" cx="238" cy="202" rx="20" ry="11"/>
+                  <!-- mouths (one at a time) -->
+                  <g id="mouth-smile"><path d="M147 208 Q160 221 173 208" fill="none" stroke="#a34a5e" stroke-width="6" stroke-linecap="round"/></g>
+                  <g id="mouth-open" style="display:none">
+                    <ellipse cx="160" cy="216" rx="13" ry="16" fill="#8c3a50"/>
+                    <ellipse cx="160" cy="224" rx="9" ry="6.5" fill="#ff9eb5"/>
+                  </g>
+                  <g id="mouth-cat" style="display:none" fill="none" stroke="#a34a5e" stroke-width="5.5" stroke-linecap="round">
+                    <path d="M160 210 Q151 220 142 212"/><path d="M160 210 Q169 220 178 212"/>
+                  </g>
+                  <g id="mouth-flat" style="display:none">
+                    <path d="M150 214 Q160 210 170 214" fill="none" stroke="#a34a5e" stroke-width="5.5" stroke-linecap="round"/>
+                  </g>
+                  <!-- paws gripping the edge -->
+                  <g class="fur">
+                    <ellipse cx="52" cy="272" rx="30" ry="26"/>
+                    <ellipse cx="268" cy="272" rx="30" ry="26"/>
+                  </g>
+                  <g fill="none" stroke="#d9bfa5" stroke-width="4" stroke-linecap="round">
+                    <path d="M40 256 Q38 272 42 286"/><path d="M56 253 Q54 270 58 288"/>
+                    <path d="M264 253 Q262 270 266 288"/><path d="M280 256 Q278 272 282 286"/>
+                  </g>
+                  <!-- feet -->
+                  <ellipse class="fur" cx="106" cy="306" rx="27" ry="14"/>
+                  <ellipse class="fur" cx="214" cy="306" rx="27" ry="14"/>
+                  <ellipse class="inner-ear" cx="106" cy="307" rx="12" ry="6" opacity=".8"/>
+                  <ellipse class="inner-ear" cx="214" cy="307" rx="12" ry="6" opacity=".8"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bubble" id="bubble" aria-live="polite"></div>
+      </div>
+      <div class="led"></div>
+    </div>
+    <div class="stand"></div>
+    <div class="base"></div>
+
+    <!-- she sometimes walks across, outside the frame -->
+    <div class="walker" id="walker" aria-hidden="true">
+      <div class="w-bob">
+        <svg viewBox="0 0 320 320">
+          <ellipse cx="86" cy="62" rx="34" ry="46" fill="#fffaf1" transform="rotate(-18 86 62)"/>
+          <ellipse cx="88" cy="68" rx="17" ry="29" fill="#ffb3c9" transform="rotate(-18 88 68)"/>
+          <ellipse cx="234" cy="62" rx="34" ry="46" fill="#fffaf1" transform="rotate(18 234 62)"/>
+          <ellipse cx="232" cy="68" rx="17" ry="29" fill="#ffb3c9" transform="rotate(18 232 68)"/>
+          <ellipse cx="160" cy="182" rx="120" ry="126" fill="#fffaf1"/>
+          <ellipse cx="160" cy="238" rx="58" ry="50" fill="#fff3e2"/>
+          <path d="M160 62 C156 42 170 30 186 34" fill="none" stroke="#fffaf1" stroke-width="11" stroke-linecap="round"/>
+          <ellipse cx="114" cy="166" rx="15" ry="23" fill="#3a2436"/>
+          <ellipse cx="206" cy="166" rx="15" ry="23" fill="#3a2436"/>
+          <circle cx="108" cy="155" r="6.5" fill="#ffffff"/>
+          <circle cx="200" cy="155" r="6.5" fill="#ffffff"/>
+          <ellipse cx="82" cy="202" rx="20" ry="11" fill="#ff9eb5" opacity=".6"/>
+          <ellipse cx="238" cy="202" rx="20" ry="11" fill="#ff9eb5" opacity=".6"/>
+          <path d="M147 208 Q160 221 173 208" fill="none" stroke="#a34a5e" stroke-width="6" stroke-linecap="round"/>
+          <ellipse cx="52" cy="272" rx="30" ry="26" fill="#fffaf1"/>
+          <ellipse cx="268" cy="272" rx="30" ry="26" fill="#fffaf1"/>
+          <ellipse cx="106" cy="306" rx="27" ry="14" fill="#fffaf1"/>
+          <ellipse cx="214" cy="306" rx="27" ry="14" fill="#fffaf1"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+</main>
+
+<nav class="bar" aria-label="声かけ">
+  <button class="primary" id="callBtn">呼ぶ</button>
+  <button id="hideBtn">かくれる</button>
+  <button id="startleBtn">びっくりさせる</button>
+  <p class="note">画面の縁から覗いてる子を、タップしてみて。</p>
+</nav>
+
+<script>
+(function(){
+  "use strict";
+  var screenEl = document.getElementById('screen');
+  var monitor = document.getElementById('monitor');
+  var monitorWrap = document.getElementById('monitorWrap');
+  var anchor = document.getElementById('anchor');
+  var slider = document.getElementById('slider');
+  var tilt = document.getElementById('tilt');
+  var bob = document.getElementById('bob');
+  var girl = document.getElementById('girl');
+  var bubble = document.getElementById('bubble');
+  var walker = document.getElementById('walker');
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* her local "up" always points into the screen */
+  var EDGES = {
+    bottom:{ rot:0,   inward:[0,-1] },
+    top:   { rot:180, inward:[0, 1] },
+    left:  { rot:90,  inward:[1, 0] },
+    right: { rot:-90, inward:[-1,0] }
+  };
+  var state = { edge:'bottom', pos:0.5, out:0, busy:false, walking:false, lastTouch:Date.now() };
+  var bubbleTimer = null;
+
+  var LINES = {
+    approach:['みつかった','こっち見てる？','画面の向こう、あったかい','えへへ','もっと近くで見たい','そっちはどんな世界？','ずっと見てたんだよ','ふわふわだよ、わたし'],
+    retreat:['きゃっ','びっくりした！','みつかっちゃった…','かくれなきゃ'],
+    call:['はーい','よんだ？','ここだよ'],
+    peekBack:['もういいかい…？','ここにいたよ','みつけてね'],
+    startle:['きゃあ！','心臓とまるかと…','もう、びっくりした'],
+    idle:['……','なに見てるの？','画面の外、広いね','ねえ、まだいる？','ここ、居心地いいんだ']
+  };
+  function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+  /* ---------- clock on the quiet screen ---------- */
+  var clockTime = document.getElementById('clockTime');
+  var clockDay = document.getElementById('clockDay');
+  function tickClock(){
+    var d = new Date();
+    var hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
+    clockTime.textContent = hh + ':' + mm;
+    clockDay.textContent = (d.getMonth()+1) + '/' + d.getDate() + ' ' + '日月火水木金土'[d.getDay()];
+  }
+  tickClock();
+  setInterval(tickClock, 10000);
+
+  /* ---------- placement ---------- */
+  function size(){ return { w: screenEl.clientWidth, h: screenEl.clientHeight }; }
+  function anchorPoint(){
+    var s = size();
+    if(state.edge === 'bottom') return { x:s.w*state.pos, y:s.h };
+    if(state.edge === 'top')    return { x:s.w*state.pos, y:0 };
+    if(state.edge === 'left')   return { x:0,   y:s.h*state.pos };
+    return { x:s.w, y:s.h*state.pos };
+  }
+  function place(){
+    var p = anchorPoint();
+    anchor.style.left = p.x + 'px';
+    anchor.style.top = p.y + 'px';
+    anchor.style.setProperty('--rot', EDGES[state.edge].rot + 'deg');
+  }
+  function setOut(out, dur){
+    state.out = clamp(out, 0, 1);
+    if(dur !== undefined) slider.style.transitionDuration = dur + 'ms';
+    slider.style.transform = 'translateY(' + ((1 - state.out) * 108) + '%)';
+    positionBubble();
+  }
+  function faceCenter(){
+    var p = anchorPoint(), s = size();
+    var charH = anchor.offsetHeight || 240;
+    var inw = EDGES[state.edge].inward;
+    var dist = charH * state.out * 0.55;
+    return { x:clamp(p.x + inw[0]*dist, 30, s.w-30), y:clamp(p.y + inw[1]*dist, 30, s.h-30) };
+  }
+  function positionBubble(){
+    var s = size(), p = anchorPoint();
+    var charH = anchor.offsetHeight || 240;
+    var inw = EDGES[state.edge].inward;
+    var along = (state.edge === 'left' || state.edge === 'right') ? [0,1] : [1,0];
+    var towardCenter = state.pos < 0.5 ? 1 : -1;
+    var dist = charH * Math.max(state.out, 0.45) + 30;
+    bubble.style.left = clamp(p.x + inw[0]*dist + along[0]*towardCenter*80, 84, s.w-84) + 'px';
+    bubble.style.top  = clamp(p.y + inw[1]*dist + along[1]*towardCenter*80, 44, s.h-44) + 'px';
+  }
+  function say(text, ms){
+    bubble.textContent = text;
+    positionBubble();
+    bubble.classList.add('show');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function(){ bubble.classList.remove('show'); }, ms || 2400);
+  }
+
+  /* ---------- face ---------- */
+  var MOUTHS = ['smile','open','cat','flat'];
+  function setMouth(name){
+    MOUTHS.forEach(function(m){
+      document.getElementById('mouth-' + m).style.display = (m === name) ? '' : 'none';
+    });
+  }
+  function blink(){
+    girl.classList.add('blink');
+    setTimeout(function(){ girl.classList.remove('blink'); }, 150);
+    setTimeout(blink, 1900 + Math.random()*2600);
+  }
+  setTimeout(blink, 1500);
+
+  function lookAt(clientX, clientY){
+    var r = screenEl.getBoundingClientRect();
+    var f = faceCenter();
+    var dx = (clientX - r.left) - f.x, dy = (clientY - r.top) - f.y;
+    var len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    var inw = EDGES[state.edge].inward;
+    var side = [-inw[1], inw[0]];
+    var lx = (dx*side[0] + dy*side[1]) * 7;
+    var ly = -(dx*inw[0] + dy*inw[1]) * 6;
+    var pupils = girl.querySelectorAll('.pupils');
+    for(var i=0;i<pupils.length;i++)
+      pupils[i].style.transform = 'translate(' + lx + 'px,' + ly + 'px)';
+    tilt.style.transform = 'rotate(' + (lx * 0.55) + 'deg)';
+  }
+  document.addEventListener('pointermove', function(e){ lookAt(e.clientX, e.clientY); });
+  document.addEventListener('pointerdown', function(e){
+    state.lastTouch = Date.now();
+    lookAt(e.clientX, e.clientY);
+  });
+
+  function burst(n){
+    var f = faceCenter();
+    for(var i=0;i<(n||6);i++){
+      var el = document.createElement('span');
+      el.className = 'particle';
+      el.textContent = pick(['♥','♥','♡','✦']);
+      el.style.left = f.x + 'px'; el.style.top = f.y + 'px';
+      el.style.color = pick(['#ff8fab','#ffb3c9','#ffd166']);
+      el.style.fontSize = (15 + Math.random()*15) + 'px';
+      screenEl.appendChild(el);
+      var ang = Math.random()*Math.PI*2, dist = 50 + Math.random()*80;
+      el.animate([
+        { transform:'translate(-50%,-50%) scale(.5)', opacity:1 },
+        { transform:'translate(calc(-50% + ' + Math.cos(ang)*dist + 'px), calc(-50% + ' + (Math.sin(ang)*dist - 42) + 'px)) scale(1.15)', opacity:0 }
+      ], { duration:850 + Math.random()*400, easing:'cubic-bezier(.2,.8,.4,1)' })
+      .onfinish = (function(node){ return function(){ node.remove(); }; })(el);
+    }
+  }
+
+  /* ---------- moving between edges ---------- */
+  function moveTo(edge, pos, out, line){
+    if(state.busy || state.walking) return;
+    state.busy = true;
+    var arrive = function(){
+      state.edge = edge; state.pos = clamp(pos, 0.17, 0.83);
+      place();
+      requestAnimationFrame(function(){
+        anchor.style.opacity = '1';
+        slider.style.transitionDuration = '';
+        setOut(out);
+        if(line) say(line);
+        setTimeout(function(){ state.busy = false; }, 450);
+      });
+    };
+    if(state.out < 0.05){ arrive(); return; }
+    if(edge === state.edge){
+      state.pos = clamp(pos, 0.17, 0.83);
+      place(); setOut(out);
+      if(line) say(line);
+      setTimeout(function(){ state.busy = false; }, 450);
+      return;
+    }
+    setOut(0, 340);                       /* duck inside, scurry unseen, peek out */
+    setTimeout(function(){
+      anchor.style.opacity = '0';
+      arrive();
+    }, 350);
+  }
+  function randomEdge(except){
+    var edges = ['left','right','top','bottom'].filter(function(e){ return e !== except; });
+    return pick(edges);
+  }
+
+  /* ---------- tap her: half the time she startles away, half she comes closer ---------- */
+  function tapGirl(){
+    if(state.busy || state.walking || state.out < 0.2) return;
+    state.lastTouch = Date.now();
+    if(Math.random() < 0.45){
+      girl.classList.add('surprised');
+      setMouth('open');
+      say(pick(LINES.retreat), 1500);
+      setTimeout(function(){
+        girl.classList.remove('surprised');
+        moveTo(randomEdge(state.edge), 0.3 + Math.random()*0.4, 0.58, null);
+        setMouth('flat');
+        setTimeout(function(){ setMouth('smile'); }, 1600);
+      }, 480);
+    } else {
+      girl.classList.add('excited','happy-eyes');
+      setMouth('cat');
+      bob.classList.remove('wiggle'); void bob.offsetWidth; bob.classList.add('wiggle');
+      burst(7);
+      say(pick(LINES.approach));
+      setOut(Math.min(1, Math.max(state.out + 0.16, 0.86)));
+      setTimeout(function(){
+        girl.classList.remove('excited','happy-eyes');
+        setMouth('smile');
+      }, 1400);
+    }
+  }
+  girl.addEventListener('pointerdown', function(e){ e.stopPropagation(); tapGirl(); });
+  girl.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); tapGirl(); }
+  });
+
+  /* ---------- three buttons ---------- */
+  document.getElementById('callBtn').addEventListener('click', function(){
+    state.lastTouch = Date.now();
+    if(state.busy || state.walking) return;
+    setMouth('cat');
+    moveTo('bottom', 0.5, 0.96, pick(LINES.call));
+    setTimeout(function(){ setMouth('smile'); }, 1500);
+  });
+
+  document.getElementById('hideBtn').addEventListener('click', function(){
+    state.lastTouch = Date.now();
+    if(state.busy || state.walking) return;
+    state.busy = true;
+    say('かくれるね…', 1300);
+    setMouth('cat');
+    setTimeout(function(){
+      setOut(0, 430);
+      setTimeout(function(){
+        slider.style.transitionDuration = '';
+        state.edge = randomEdge(state.edge);
+        state.pos = 0.28 + Math.random()*0.44;
+        anchor.style.opacity = '0';
+        place();
+        requestAnimationFrame(function(){
+          anchor.style.opacity = '1';
+          setOut(0.63);                    /* eyes only, over the edge */
+          setMouth('flat');
+          say(pick(LINES.peekBack), 2600);
+          state.busy = false;
+          setTimeout(function(){ setMouth('smile'); }, 1800);
+        });
+      }, 2400 + Math.random()*1600);
+    }, 600);
+  });
+
+  document.getElementById('startleBtn').addEventListener('click', function(){
+    state.lastTouch = Date.now();
+    if(state.busy || state.walking) return;
+    state.busy = true;
+    monitor.classList.remove('shake'); void monitor.offsetWidth; monitor.classList.add('shake');
+    girl.classList.add('surprised');
+    setMouth('open');
+    if(state.out > 0.15){
+      bob.classList.remove('jump'); void bob.offsetWidth; bob.classList.add('jump');
+      say(pick(LINES.startle), 1900);
+    }
+    setTimeout(function(){
+      girl.classList.remove('surprised');
+      if(state.out > 0.15) setOut(Math.max(0.5, state.out - 0.3));
+      setMouth('flat');
+      setTimeout(function(){ setMouth('smile'); state.busy = false; }, 1100);
+    }, 600);
+  });
+
+  /* ---------- idle life: relocate, murmur, glance around ---------- */
+  function idle(){
+    setTimeout(function(){
+      var quietFor = Date.now() - state.lastTouch;
+      if(!state.busy && !state.walking && state.out > 0.35 && !document.hidden){
+        var roll = Math.random();
+        if(quietFor > 9000 && roll < 0.45){
+          moveTo(randomEdge(state.edge), 0.28 + Math.random()*0.44, 0.58 + Math.random()*0.2, null);
+        } else if(roll < 0.62){
+          say(pick(LINES.idle), 2600);
+        } else if(!reduced){
+          var keep = state.out;            /* duck a little, come back */
+          setOut(Math.max(0.45, keep - 0.2), 520);
+          setTimeout(function(){ slider.style.transitionDuration=''; setOut(keep); }, 1150);
+        }
+      }
+      idle();
+    }, 6500 + Math.random()*4000);
+  }
+  idle();
+
+  /* ---------- every so often she walks across, outside the frame ---------- */
+  function walkAcross(){
+    if(state.busy || state.walking || document.hidden){ scheduleWalk(9000); return; }
+    state.walking = true;
+    bubble.classList.remove('show');
+    setOut(0, 380);                        /* she slips out of the screen… */
+    setTimeout(function(){
+      slider.style.transitionDuration = '';
+      var wrapW = monitorWrap.clientWidth;
+      var w = walker.offsetWidth || 96;
+      var leftToRight = Math.random() < 0.5;
+      walker.style.opacity = '1';
+      walker.style.transform = 'scaleX(' + (leftToRight ? 1 : -1) + ')';
+      var from = leftToRight ? -w - 10 : wrapW + 10;
+      var to   = leftToRight ? wrapW + 10 : -w - 10;
+      var anim = walker.animate([
+        { left: from + 'px' },
+        { left: (from + to) / 2 + 'px', offset: 0.52 },
+        { left: to + 'px' }
+      ], { duration: reduced ? 1 : 5200, easing: 'linear' });
+      anim.onfinish = function(){
+        walker.style.opacity = '0';
+        state.walking = false;
+        /* …and pops back in at a side edge */
+        state.edge = leftToRight ? 'right' : 'left';
+        state.pos = 0.55 + Math.random()*0.25;
+        anchor.style.opacity = '0';
+        place();
+        requestAnimationFrame(function(){
+          anchor.style.opacity = '1';
+          setOut(0.62);
+          say('ただいま', 2000);
+        });
+        scheduleWalk(28000 + Math.random()*14000);
+      };
+    }, 430);
+  }
+  function scheduleWalk(ms){ setTimeout(walkAcross, ms); }
+  scheduleWalk(26000);                     /* first stroll, about half a minute in */
+
+  window.addEventListener('resize', function(){ place(); positionBubble(); });
+
+  /* ---------- opening: quiet screen, then she peeks from the bottom ---------- */
+  place();
+  setOut(0);
+  setMouth('flat');
+  setTimeout(function(){
+    setOut(0.67, 1200);                     /* slowly, eyes over the bottom edge */
+    setTimeout(function(){
+      slider.style.transitionDuration = '';
+      setMouth('smile');
+      say('……みえてる？', 2800);
+    }, 1400);
+  }, 2000);
+})();
+</script>
 </body>
 </html>
