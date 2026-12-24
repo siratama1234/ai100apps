@@ -1,0 +1,2672 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070c1f">
+  <title>夜明けを集めろ</title>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", Georgia, serif;
+      --font-sans: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #060918;
+      color: #f8f4ee;
+      font-family: var(--font-sans);
+      user-select: none;
+      -webkit-user-select: none;
+      overscroll-behavior: none;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #gameCanvas.dragging {
+      cursor: grabbing;
+    }
+
+    #gameCanvas.hover-shard {
+      cursor: pointer;
+    }
+
+    /* HUD */
+    .hud {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: calc(12px + var(--safe-left));
+      right: calc(12px + var(--safe-right));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    .hud.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .hud-pill {
+      background: rgba(8, 13, 30, 0.44);
+      border: 1px solid rgba(255, 240, 220, 0.2);
+      border-radius: 999px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
+    }
+
+    .hud-count-pill {
+      min-width: 92px;
+    }
+
+    .hud-icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.05;
+    }
+
+    .hud-label {
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: rgba(255, 236, 214, 0.72);
+    }
+
+    .hud-value {
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fff6e6;
+      text-shadow: 0 0 12px rgba(255, 210, 140, 0.45);
+      transition: transform 0.15s ease;
+    }
+
+    .hud-value.bump {
+      transform: scale(1.25);
+    }
+
+    .hud-timer {
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 18px 7px;
+      min-width: 96px;
+    }
+
+    .timer-row {
+      display: flex;
+      align-items: baseline;
+      gap: 3px;
+    }
+
+    .timer-num {
+      font-size: 26px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      color: #fffaf0;
+      text-shadow: 0 0 16px rgba(255, 224, 178, 0.45);
+    }
+
+    .timer-unit {
+      font-size: 11px;
+      color: rgba(255, 236, 214, 0.75);
+    }
+
+    .hud-timer.urgent {
+      border-color: rgba(255, 160, 108, 0.65);
+      box-shadow: 0 0 22px rgba(255, 128, 82, 0.35);
+      animation: timerPulse 0.8s ease-in-out infinite;
+    }
+
+    .hud-timer.urgent .timer-num {
+      color: #ffcf96;
+    }
+
+    @keyframes timerPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.045); }
+    }
+
+    .timer-bar-wrap {
+      width: 100%;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .timer-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #9ec8ff, #ffd694, #ff8b6a);
+      transform-origin: left center;
+      transition: transform 0.08s linear;
+    }
+
+    .hud-combo {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      padding: 6px 13px 7px;
+      min-width: 78px;
+      opacity: 0;
+      transform: scale(0.9);
+      transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .hud-combo.active {
+      opacity: 1;
+      transform: scale(1);
+      border-color: rgba(255, 212, 132, 0.55);
+    }
+
+    .combo-top {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      line-height: 1;
+    }
+
+    .combo-count {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffe3a1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .combo-mult {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffb88c;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .combo-bar-wrap {
+      width: 58px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .combo-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ff966e, #ffe7a6);
+      transform-origin: left center;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 240, 220, 0.24);
+      background: rgba(8, 13, 30, 0.44);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #fff4e3;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 228, 188, 0.18);
+      border-color: rgba(255, 232, 196, 0.5);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .sound-btn-floating {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      right: calc(12px + var(--safe-right));
+      z-index: 25;
+    }
+
+    /* Hint strip */
+    .hint-toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(26px + var(--safe-bottom));
+      transform: translateX(-50%) translateY(10px);
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(8, 13, 30, 0.52);
+      border: 1px solid rgba(255, 236, 208, 0.22);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: rgba(255, 245, 230, 0.92);
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .hint-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Overlays */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(20px + var(--safe-top)) calc(18px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(18px + var(--safe-left));
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.55s ease;
+    }
+
+    .overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .overlay-scrim {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 42%, rgba(8, 12, 30, 0.14), rgba(6, 9, 24, 0.52));
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+
+    .overlay-scrim.visible {
+      opacity: 1;
+    }
+
+    /* Title Panel */
+    .title-card {
+      text-align: center;
+      max-width: 440px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.34em;
+      color: rgba(255, 224, 180, 0.8);
+      text-transform: uppercase;
+    }
+
+    .game-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: clamp(34px, 9vw, 56px);
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      line-height: 1.2;
+      color: #fff8ed;
+      text-shadow: 0 0 28px rgba(255, 198, 130, 0.45), 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .game-desc {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.8;
+      letter-spacing: 0.06em;
+      color: rgba(245, 238, 228, 0.86);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    .guide-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    .guide-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(10, 16, 36, 0.46);
+      border: 1px solid rgba(255, 236, 206, 0.22);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      color: rgba(255, 244, 228, 0.9);
+    }
+
+    .guide-chip svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      opacity: 0.9;
+    }
+
+    .primary-btn {
+      margin-top: 8px;
+      padding: 15px 46px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 236, 198, 0.65);
+      background: linear-gradient(135deg, rgba(255, 194, 128, 0.92), rgba(240, 122, 108, 0.92));
+      color: #1f1218;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      cursor: pointer;
+      box-shadow: 0 8px 30px rgba(245, 146, 104, 0.38), inset 0 1px 0 rgba(255, 250, 235, 0.7);
+      transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.22s ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 36px rgba(255, 170, 118, 0.52), inset 0 1px 0 rgba(255, 255, 245, 0.85);
+      filter: brightness(1.06);
+    }
+
+    .primary-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .best-line {
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      color: rgba(255, 228, 188, 0.78);
+      min-height: 18px;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    .touch-hint {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(255, 238, 218, 0.58);
+      margin-top: -6px;
+    }
+
+    /* Result Panel */
+    .result-card {
+      width: 100%;
+      max-width: 440px;
+      padding: 28px 22px 24px;
+      border-radius: 26px;
+      background: rgba(14, 16, 36, 0.54);
+      border: 1px solid rgba(255, 234, 204, 0.28);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 18px 56px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 248, 234, 0.18);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .rank-kicker {
+      font-size: 11px;
+      letter-spacing: 0.28em;
+      color: rgba(255, 232, 200, 0.78);
+    }
+
+    .rank-swatch {
+      width: 58px;
+      height: 5px;
+      border-radius: 999px;
+      box-shadow: 0 0 16px rgba(255, 200, 140, 0.55);
+    }
+
+    .rank-name {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: clamp(28px, 7.6vw, 40px);
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      line-height: 1.25;
+      color: #fff6e8;
+      text-shadow: 0 0 24px rgba(255, 198, 134, 0.45);
+    }
+
+    .rank-desc {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.65;
+      color: rgba(248, 238, 224, 0.86);
+      letter-spacing: 0.04em;
+    }
+
+    .stats-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .stat-box {
+      padding: 12px 6px;
+      border-radius: 16px;
+      background: rgba(255, 246, 230, 0.07);
+      border: 1px solid rgba(255, 236, 206, 0.15);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: rgba(255, 232, 202, 0.72);
+    }
+
+    .stat-value {
+      font-size: clamp(20px, 5.4vw, 26px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fff9ee;
+      line-height: 1.1;
+    }
+
+    .stat-sub {
+      font-size: 10px;
+      color: rgba(255, 220, 170, 0.7);
+      letter-spacing: 0.04em;
+    }
+
+    .dawn-scale {
+      width: 100%;
+      margin-top: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dawn-scale-track {
+      position: relative;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #1b2856 0%, #5b3b72 22%, #a85478 42%, #e87a6a 64%, #ffae62 84%, #fff1b8 100%);
+      border: 1px solid rgba(255, 242, 220, 0.25);
+      overflow: visible;
+    }
+
+    .dawn-scale-pin {
+      position: absolute;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff9eb;
+      border: 2px solid #231826;
+      box-shadow: 0 0 12px rgba(255, 228, 160, 0.9);
+      transform: translate(-50%, -50%);
+      left: 0%;
+      transition: left 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .dawn-scale-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: rgba(255, 236, 212, 0.65);
+    }
+
+    .result-badge {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: #ffe29a;
+      min-height: 16px;
+    }
+
+    .hud-right-group {
+      padding-right: 48px;
+    }
+
+    /* Mobile fine tuning */
+    @media (max-width: 480px) {
+      .hud-right-group {
+        padding-right: 42px;
+      }
+      .hud {
+        top: calc(10px + var(--safe-top));
+        left: calc(10px + var(--safe-left));
+        right: calc(10px + var(--safe-right));
+        gap: 6px;
+      }
+
+      .hud-pill {
+        padding: 5px 10px;
+        gap: 6px;
+      }
+
+      .hud-count-pill {
+        min-width: 76px;
+      }
+
+      .hud-value {
+        font-size: 17px;
+      }
+
+      .hud-timer {
+        padding: 5px 13px 6px;
+        min-width: 78px;
+      }
+
+      .timer-num {
+        font-size: 22px;
+      }
+
+      .hud-combo {
+        padding: 5px 9px 6px;
+        min-width: 64px;
+      }
+
+      .combo-count {
+        font-size: 14px;
+      }
+
+      .combo-bar-wrap {
+        width: 46px;
+      }
+
+      .hud-group {
+        gap: 5px;
+      }
+
+      .icon-btn {
+        width: 36px;
+        height: 36px;
+      }
+
+      .sound-btn-floating {
+        top: calc(10px + var(--safe-top));
+        right: calc(10px + var(--safe-right));
+      }
+
+      .result-card {
+        padding: 22px 16px 20px;
+        border-radius: 22px;
+      }
+
+      .primary-btn {
+        width: 100%;
+        max-width: 280px;
+        padding: 14px 32px;
+      }
+    }
+
+    @media (max-width: 350px) {
+      .hud-label {
+        font-size: 8px;
+      }
+      .hud-count-pill {
+        min-width: 66px;
+      }
+      .hud-combo {
+        min-width: 56px;
+      }
+      .combo-bar-wrap {
+        width: 38px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="夜明けを集めろ ゲーム画面"></canvas>
+
+  <!-- Sound Toggle -->
+  <button id="soundBtn" class="icon-btn sound-btn-floating" type="button" aria-label="音のオン・オフ">
+    <svg id="soundIconOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+    <svg id="soundIconOff" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <line x1="23" y1="9" x2="17" y2="15"></line>
+      <line x1="17" y1="9" x2="23" y2="15"></line>
+    </svg>
+  </button>
+
+  <!-- Playing HUD -->
+  <header id="hud" class="hud" aria-live="polite">
+    <div class="hud-group">
+      <div class="hud-pill hud-count-pill">
+        <svg class="hud-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L14.9 9.1L22 12L14.9 14.9L12 22L9.1 14.9L2 12L9.1 9.1L12 2Z" fill="#ffe29e"/>
+        </svg>
+        <div class="hud-stat">
+          <span class="hud-label">集めた数</span>
+          <span id="hudCount" class="hud-value">0</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="hudTimer" class="hud-pill hud-timer">
+      <div class="timer-row">
+        <span id="hudTime" class="timer-num">60</span>
+        <span class="timer-unit">秒</span>
+      </div>
+      <div class="timer-bar-wrap">
+        <div id="timerBar" class="timer-bar"></div>
+      </div>
+    </div>
+
+    <div class="hud-group hud-right-group">
+      <div id="hudCombo" class="hud-pill hud-combo">
+        <div class="combo-top">
+          <span id="comboCount" class="combo-count">0</span>
+          <span id="comboMult" class="combo-mult">x1.0</span>
+        </div>
+        <div class="combo-bar-wrap">
+          <div id="comboBar" class="combo-bar"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="hintToast" class="hint-toast">ドラッグで空を回す ／ タップで欠片を集める</div>
+
+  <div id="overlayScrim" class="overlay-scrim visible"></div>
+
+  <!-- Title Overlay -->
+  <section id="titleOverlay" class="overlay visible" aria-label="タイトル">
+    <div class="title-card">
+      <div class="eyebrow">DAWN COLLECTOR · 60S</div>
+      <h1 class="game-title">夜明けを集めろ</h1>
+      <p class="game-desc">
+        夜明け前の空から、光の欠片が降りてくる。<br>
+        空を回して集めるほど、水平線が朝焼けに染まる。
+      </p>
+      <div class="guide-row" aria-label="あそびかた">
+        <span class="guide-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14"></path>
+            <path d="M9 8l-4 4 4 4"></path>
+            <path d="M15 8l4 4-4 4"></path>
+          </svg>
+          ドラッグで回転
+        </span>
+        <span class="guide-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#ffe29e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l2.2 6.2L20.5 12l-6.3 2.8L12 21l-2.2-6.2L3.5 12l6.3-2.8L12 3z"></path>
+          </svg>
+          タップで収集
+        </span>
+        <span class="guide-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#ffb88c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+            <polyline points="17 6 23 6 23 12"></polyline>
+          </svg>
+          連続で倍率UP
+        </span>
+      </div>
+      <button id="startBtn" class="primary-btn" type="button">はじめる</button>
+      <div id="bestLine" class="best-line"></div>
+      <div class="touch-hint">※ タイトル中も空をドラッグして眺められます</div>
+    </div>
+  </section>
+
+  <!-- Result Overlay -->
+  <section id="resultOverlay" class="overlay" aria-label="結果">
+    <div class="result-card">
+      <div class="rank-kicker">夜明けの記録</div>
+      <div id="rankSwatch" class="rank-swatch"></div>
+      <h2 id="rankName" class="rank-name">茜染めの空</h2>
+      <p id="rankDesc" class="rank-desc"></p>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label">集めた数</span>
+          <span id="resCount" class="stat-value">0</span>
+          <span class="stat-sub">個</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">最大コンボ</span>
+          <span id="resMaxCombo" class="stat-value">0</span>
+          <span id="resMaxMult" class="stat-sub">x1.0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">輝き</span>
+          <span id="resScore" class="stat-value">0</span>
+          <span class="stat-sub">pt</span>
+        </div>
+      </div>
+
+      <div class="dawn-scale">
+        <div class="dawn-scale-track">
+          <div id="dawnScalePin" class="dawn-scale-pin"></div>
+        </div>
+        <div class="dawn-scale-labels">
+          <span>深藍</span>
+          <span>紫雲</span>
+          <span>茜</span>
+          <span>金色</span>
+          <span>極光</span>
+        </div>
+      </div>
+
+      <div id="newBestBadge" class="result-badge"></div>
+      <button id="restartBtn" class="primary-btn" type="button">もう一度あそぶ</button>
+    </div>
+  </section>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // ---------------------------------------------------------
+    // 定数・設定
+    // ---------------------------------------------------------
+    const GAME_DURATION = 60;
+    const COMBO_WINDOW = 3.2; // コンボ継続時間（秒）
+    const TAP_MOVE_THRESHOLD = 11; // ドラッグとタップを分離する距離（px）
+    const TAP_MAX_MS = 500; // タップと認める最大押下時間
+    const PITCH_MIN = -0.14;
+    const PITCH_MAX = 1.24;
+    const STORAGE_KEY = 'dawn_collector_best_v1';
+
+    // 朝焼けの空カラーストップ（0.0 = 深夜 → 1.0 = 黄金の黎明）
+    const SKY_STOPS = [
+      {
+        t: 0.0,
+        zenith: [5, 9, 25],
+        mid: [14, 24, 58],
+        horizon: [30, 44, 88],
+        glow: [96, 118, 178],
+        mountain: [4, 7, 18],
+        rim: [70, 96, 152],
+        water: [9, 16, 40],
+        cloud: [38, 52, 92]
+      },
+      {
+        t: 0.25,
+        zenith: [12, 19, 48],
+        mid: [40, 44, 96],
+        horizon: [96, 62, 108],
+        glow: [192, 112, 134],
+        mountain: [10, 10, 26],
+        rim: [176, 104, 136],
+        water: [24, 22, 52],
+        cloud: [98, 68, 108]
+      },
+      {
+        t: 0.52,
+        zenith: [24, 42, 86],
+        mid: [112, 66, 106],
+        horizon: [228, 120, 104],
+        glow: [255, 178, 122],
+        mountain: [18, 14, 28],
+        rim: [255, 152, 112],
+        water: [52, 34, 62],
+        cloud: [204, 118, 112]
+      },
+      {
+        t: 0.78,
+        zenith: [44, 84, 148],
+        mid: [164, 96, 128],
+        horizon: [255, 148, 86],
+        glow: [255, 224, 138],
+        mountain: [28, 20, 34],
+        rim: [255, 208, 122],
+        water: [88, 54, 72],
+        cloud: [250, 164, 116]
+      },
+      {
+        t: 1.0,
+        zenith: [62, 124, 196],
+        mid: [216, 138, 158],
+        horizon: [255, 186, 104],
+        glow: [255, 246, 196],
+        mountain: [38, 28, 38],
+        rim: [255, 238, 168],
+        water: [128, 84, 82],
+        cloud: [255, 206, 156]
+      }
+    ];
+
+    // 集めた数による朝焼けランク
+    const RANKS = [
+      {
+        min: 0,
+        name: '深藍の刻',
+        desc: 'まだ夜の名残が静かに満ちています。もう一歩で空が揺らぎはじめます。',
+        dawn: 0.08,
+        swatch: 'linear-gradient(90deg, #0d1b3d, #2c3e75)'
+      },
+      {
+        min: 8,
+        name: '薄明の兆し',
+        desc: '東の稜線が、ほのかな菫色へ溶けはじめました。',
+        dawn: 0.25,
+        swatch: 'linear-gradient(90deg, #2a2f63, #8f5686)'
+      },
+      {
+        min: 18,
+        name: '紫雲の曙',
+        desc: '薔薇と紫を帯びた雲が、夜明けの到来をそっと告げています。',
+        dawn: 0.44,
+        swatch: 'linear-gradient(90deg, #624278, #d97c84)'
+      },
+      {
+        min: 30,
+        name: '茜染めの空',
+        desc: '空いっぱいに鮮やかな茜が広がり、世界が目覚めはじめました。',
+        dawn: 0.65,
+        swatch: 'linear-gradient(90deg, #c65d7b, #ff9f64)'
+      },
+      {
+        min: 45,
+        name: '金色の朝凪',
+        desc: '黄金の光線が雲海を渡り、まばゆい朝焼けが空を満たしました。',
+        dawn: 0.84,
+        swatch: 'linear-gradient(90deg, #ff8f52, #ffe08a)'
+      },
+      {
+        min: 62,
+        name: '極光の黎明',
+        desc: '天空すべてが祝福の光に包まれる、奇跡の夜明けです。',
+        dawn: 1.0,
+        swatch: 'linear-gradient(90deg, #ff9e66, #fff6c9, #90d5ff)'
+      }
+    ];
+
+    // 欠片の3Dメッシュ定義（頂点 & 三角面）
+    function createOctaMesh(rx, ry, rz) {
+      return {
+        verts: [
+          [0, ry, 0],
+          [rx, 0, 0],
+          [0, 0, rz],
+          [-rx, 0, 0],
+          [0, 0, -rz],
+          [0, -ry, 0]
+        ],
+        faces: [
+          [0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1],
+          [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]
+        ]
+      };
+    }
+
+    function createGemMesh(rx, ry, rz) {
+      const midY = ry * 0.25;
+      const verts = [[0, ry, 0]];
+      const ring = 5;
+      for (let i = 0; i < ring; i++) {
+        const a = (i / ring) * Math.PI * 2;
+        verts.push([Math.cos(a) * rx, midY, Math.sin(a) * rz]);
+      }
+      for (let i = 0; i < ring; i++) {
+        const a = ((i + 0.5) / ring) * Math.PI * 2;
+        verts.push([Math.cos(a) * rx * 0.78, -midY, Math.sin(a) * rz * 0.78]);
+      }
+      verts.push([0, -ry, 0]);
+      const bot = verts.length - 1;
+      const faces = [];
+      for (let i = 0; i < ring; i++) {
+        const n = (i + 1) % ring;
+        const t1 = 1 + i;
+        const t2 = 1 + n;
+        const b1 = 1 + ring + i;
+        const b2 = 1 + ring + n;
+        faces.push([0, t1, t2]);
+        faces.push([t1, b1, t2]);
+        faces.push([t2, b1, b2]);
+        faces.push([bot, b2, b1]);
+      }
+      return { verts, faces };
+    }
+
+    const MESH_NORMAL = createOctaMesh(0.46, 0.78, 0.46);
+    const MESH_SWIFT = createOctaMesh(0.32, 0.98, 0.32);
+    const MESH_SOLAR = createGemMesh(0.62, 0.74, 0.62);
+
+    // ---------------------------------------------------------
+    // DOM参照
+    // ---------------------------------------------------------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const soundBtn = document.getElementById('soundBtn');
+    const soundIconOn = document.getElementById('soundIconOn');
+    const soundIconOff = document.getElementById('soundIconOff');
+
+    const hud = document.getElementById('hud');
+    const hudCount = document.getElementById('hudCount');
+    const hudTimer = document.getElementById('hudTimer');
+    const hudTime = document.getElementById('hudTime');
+    const timerBar = document.getElementById('timerBar');
+    const hudCombo = document.getElementById('hudCombo');
+    const comboCountEl = document.getElementById('comboCount');
+    const comboMultEl = document.getElementById('comboMult');
+    const comboBar = document.getElementById('comboBar');
+    const hintToast = document.getElementById('hintToast');
+
+    const overlayScrim = document.getElementById('overlayScrim');
+    const titleOverlay = document.getElementById('titleOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const bestLine = document.getElementById('bestLine');
+
+    const resultOverlay = document.getElementById('resultOverlay');
+    const rankSwatch = document.getElementById('rankSwatch');
+    const rankName = document.getElementById('rankName');
+    const rankDesc = document.getElementById('rankDesc');
+    const resCount = document.getElementById('resCount');
+    const resMaxCombo = document.getElementById('resMaxCombo');
+    const resMaxMult = document.getElementById('resMaxMult');
+    const resScore = document.getElementById('resScore');
+    const dawnScalePin = document.getElementById('dawnScalePin');
+    const newBestBadge = document.getElementById('newBestBadge');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // ---------------------------------------------------------
+    // 状態変数
+    // ---------------------------------------------------------
+    let vw = 800;
+    let vh = 600;
+    let dpr = 1;
+    let fov = 560;
+
+    let state = 'title'; // 'title' | 'playing' | 'result'
+    let elapsed = 0;
+    let totalTime = 0;
+    let spawnTimer = 0;
+    let shootingTimer = 2.5;
+    let hintTimer = 0;
+    let lastSecondTick = 60;
+
+    // カメラ
+    let camYaw = 0;
+    let camPitch = 0.24;
+    let velYaw = 0;
+    let velPitch = 0;
+
+    // スコア・コンボ
+    let collectedCount = 0;
+    let score = 0;
+    let combo = 0;
+    let maxCombo = 0;
+    let comboTimer = 0;
+    let dawnCurrent = 0.08;
+    let dawnTarget = 0.08;
+    let pulseFlash = 0;
+
+    // 入力状態（ドラッグとタップを厳密に分離）
+    let activePointerId = null;
+    let pointerType = 'mouse';
+    let downX = 0;
+    let downY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let downTime = 0;
+    let isDragging = false;
+    let hoverX = -9999;
+    let hoverY = -9999;
+    let hasMovedMouse = false;
+    let hasPlayerInteractedHint = false;
+
+    // エンティティ
+    const shards = [];
+    const particles = [];
+    const flyingOrbs = [];
+    const ripples = [];
+    const floatTexts = [];
+    const shootingStars = [];
+    let nextShardId = 1;
+
+    // 静的背景データ
+    const stars = [];
+    const mountains = [];
+    const clouds = [];
+
+    // ---------------------------------------------------------
+    // ユーティリティ
+    // ---------------------------------------------------------
+    function clamp(v, lo, hi) {
+      return v < lo ? lo : v > hi ? hi : v;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function lerpColor(c1, c2, t) {
+      return [
+        Math.round(c1[0] + (c2[0] - c1[0]) * t),
+        Math.round(c1[1] + (c2[1] - c1[1]) * t),
+        Math.round(c1[2] + (c2[2] - c1[2]) * t)
+      ];
+    }
+
+    function rgb(c, a) {
+      if (a === undefined) return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+      return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+    }
+
+    function wrapAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+
+    function getComboMultiplier(c) {
+      if (c >= 21) return 4.0;
+      if (c >= 15) return 3.0;
+      if (c >= 10) return 2.5;
+      if (c >= 6) return 2.0;
+      if (c >= 3) return 1.5;
+      return 1.0;
+    }
+
+    function getRank(count) {
+      let chosen = RANKS[0];
+      for (let i = 0; i < RANKS.length; i++) {
+        if (count >= RANKS[i].min) chosen = RANKS[i];
+      }
+      return chosen;
+    }
+
+    function sampleSky(progress) {
+      const p = clamp(progress, 0, 1);
+      let s0 = SKY_STOPS[0];
+      let s1 = SKY_STOPS[SKY_STOPS.length - 1];
+      for (let i = 0; i < SKY_STOPS.length - 1; i++) {
+        if (p >= SKY_STOPS[i].t && p <= SKY_STOPS[i + 1].t) {
+          s0 = SKY_STOPS[i];
+          s1 = SKY_STOPS[i + 1];
+          break;
+        }
+      }
+      const span = s1.t - s0.t;
+      const t = span > 0 ? (p - s0.t) / span : 0;
+      const smooth = t * t * (3 - 2 * t);
+      return {
+        zenith: lerpColor(s0.zenith, s1.zenith, smooth),
+        mid: lerpColor(s0.mid, s1.mid, smooth),
+        horizon: lerpColor(s0.horizon, s1.horizon, smooth),
+        glow: lerpColor(s0.glow, s1.glow, smooth),
+        mountain: lerpColor(s0.mountain, s1.mountain, smooth),
+        rim: lerpColor(s0.rim, s1.rim, smooth),
+        water: lerpColor(s0.water, s1.water, smooth),
+        cloud: lerpColor(s0.cloud, s1.cloud, smooth)
+      };
+    }
+
+    // ベスト記録（localStorage安全ラッパー）
+    let bestData = { count: 0, score: 0, rank: '' };
+    function loadBest() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.count === 'number') {
+            bestData = {
+              count: parsed.count || 0,
+              score: parsed.score || 0,
+              rank: typeof parsed.rank === 'string' ? parsed.rank : ''
+            };
+          }
+        }
+      } catch (e) {}
+      updateBestLine();
+    }
+
+    function saveBest(count, newScore, rankLabel) {
+      let isNew = false;
+      if (count > bestData.count || (count === bestData.count && newScore > bestData.score)) {
+        bestData = { count: count, score: newScore, rank: rankLabel };
+        isNew = true;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(bestData));
+        } catch (e) {}
+        updateBestLine();
+      }
+      return isNew;
+    }
+
+    function updateBestLine() {
+      if (bestData.count > 0) {
+        bestLine.textContent = '自己ベスト：' + bestData.count + '個（' + bestData.rank + '）';
+      } else {
+        bestLine.textContent = '';
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Web Audio API（外部音声なしの澄んだ環境音・収集音）
+    // ---------------------------------------------------------
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    const PENTATONIC = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98];
+
+    function unlockAudio() {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {}
+    }
+
+    function playTone(freq, duration, gainPeak, type, delaySec) {
+      if (!soundEnabled || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime + (delaySec || 0);
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      } catch (e) {}
+    }
+
+    function playCollectSound(kind, currentCombo) {
+      if (!soundEnabled || !audioCtx) return;
+      const idx = clamp(Math.floor((currentCombo - 1) / 2), 0, PENTATONIC.length - 1);
+      const base = PENTATONIC[idx] * (kind === 'swift' ? 1.122 : 1.0);
+      if (kind === 'solar') {
+        playTone(base, 0.75, 0.11, 'sine', 0);
+        playTone(base * 1.25, 0.72, 0.09, 'sine', 0.06);
+        playTone(base * 1.5, 0.85, 0.10, 'triangle', 0.12);
+        playTone(base * 2.0, 0.9, 0.05, 'sine', 0.18);
+      } else {
+        playTone(base, 0.42, 0.11, 'sine', 0);
+        playTone(base * 2.0, 0.30, 0.035, 'triangle', 0.01);
+        if (currentCombo >= 6) {
+          playTone(base * 1.5, 0.36, 0.04, 'sine', 0.05);
+        }
+      }
+    }
+
+    function playStartSound() {
+      playTone(440, 0.7, 0.07, 'sine', 0);
+      playTone(587.33, 0.9, 0.07, 'sine', 0.1);
+      playTone(880, 1.1, 0.06, 'sine', 0.22);
+    }
+
+    function playTickSound() {
+      playTone(523.25, 0.14, 0.035, 'sine', 0);
+    }
+
+    function playEndSound(dawnLevel) {
+      const notes = dawnLevel >= 0.65
+        ? [293.66, 369.99, 440, 587.33, 739.99]
+        : [293.66, 349.23, 440, 523.25];
+      for (let i = 0; i < notes.length; i++) {
+        playTone(notes[i], 1.5, 0.07, 'sine', i * 0.09);
+      }
+    }
+
+    soundBtn.addEventListener('click', function () {
+      soundEnabled = !soundEnabled;
+      soundIconOn.style.display = soundEnabled ? 'block' : 'none';
+      soundIconOff.style.display = soundEnabled ? 'none' : 'block';
+      if (soundEnabled) {
+        unlockAudio();
+        playTone(880, 0.22, 0.05, 'sine', 0);
+      }
+    });
+
+    // ---------------------------------------------------------
+    // 初期化（星・山並み・雲海）
+    // ---------------------------------------------------------
+    function initWorld() {
+      stars.length = 0;
+      for (let i = 0; i < 240; i++) {
+        const yaw = Math.random() * Math.PI * 2;
+        const elev = Math.asin(Math.pow(Math.random(), 0.78)); // 天頂〜地平線
+        const brightness = 0.25 + Math.random() * 0.75;
+        const tintPick = Math.random();
+        let color = [245, 246, 255];
+        if (tintPick < 0.22) color = [196, 218, 255];
+        else if (tintPick > 0.8) color = [255, 232, 194];
+        stars.push({
+          x: Math.sin(yaw) * Math.cos(elev),
+          y: Math.sin(elev),
+          z: Math.cos(yaw) * Math.cos(elev),
+          size: 0.7 + Math.pow(Math.random(), 2.2) * 2.1,
+          bright: brightness,
+          fadeAt: 0.25 + brightness * 0.72,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.9 + Math.random() * 2.0,
+          color: color
+        });
+      }
+      // 明けの明星（太陽方向のやや右上に最後まで輝く）
+      stars.push({
+        x: Math.sin(0.28) * Math.cos(0.32),
+        y: Math.sin(0.32),
+        z: Math.cos(0.28) * Math.cos(0.32),
+        size: 3.1,
+        bright: 1.0,
+        fadeAt: 1.08,
+        phase: 0,
+        speed: 1.6,
+        color: [255, 246, 214],
+        isVenus: true
+      });
+
+      // 360度の山並み
+      mountains.length = 0;
+      const segs = 96;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const h =
+          0.045 +
+          Math.sin(a * 3 + 0.4) * 0.024 +
+          Math.sin(a * 7 + 1.8) * 0.015 +
+          Math.sin(a * 13 + 3.1) * 0.008 +
+          Math.max(0, Math.cos(a * 2 + 2.6)) * 0.022;
+        // 太陽方向（0付近）は少し低くして朝焼けが開けるように
+        const sunDip = 1 - 0.42 * Math.exp(-Math.pow(wrapAngle(a) / 0.55, 2));
+        mountains.push({ angle: a, height: Math.max(0.014, h * sunDip) });
+      }
+
+      // 漂う薄雲（3D球面上）
+      clouds.length = 0;
+      for (let i = 0; i < 16; i++) {
+        clouds.push({
+          yaw: Math.random() * Math.PI * 2,
+          elev: 0.08 + Math.random() * 0.32,
+          width: 0.22 + Math.random() * 0.28,
+          height: 0.022 + Math.random() * 0.028,
+          speed: (0.006 + Math.random() * 0.012) * (Math.random() < 0.5 ? 1 : -1),
+          alpha: 0.14 + Math.random() * 0.2
+        });
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 3D投影ヘルパー
+    // ---------------------------------------------------------
+    function projectPoint(wx, wy, wz, cosY, sinY, cosP, sinP) {
+      // Y軸回り（-camYaw）
+      const x1 = wx * cosY - wz * sinY;
+      const z1 = wx * sinY + wz * cosY;
+      // X軸回り（camPitch）
+      const y2 = wy * cosP - z1 * sinP;
+      const z2 = wy * sinP + z1 * cosP;
+      if (z2 <= 0.12) {
+        return { visible: false, cx: x1, cy: y2, cz: z2, sx: 0, sy: 0, scale: 0 };
+      }
+      const scale = fov / z2;
+      return {
+        visible: true,
+        cx: x1,
+        cy: y2,
+        cz: z2,
+        sx: vw * 0.5 + x1 * scale,
+        sy: vh * 0.5 - y2 * scale,
+        scale: scale
+      };
+    }
+
+    function rotateLocal(vx, vy, vz, rx, ry, rz) {
+      const cx = Math.cos(rx), sx = Math.sin(rx);
+      const cy = Math.cos(ry), sy = Math.sin(ry);
+      const cz = Math.cos(rz), sz = Math.sin(rz);
+      // Z → X → Y
+      const x1 = vx * cz - vy * sz;
+      const y1 = vx * sz + vy * cz;
+      const y2 = y1 * cx - vz * sx;
+      const z2 = y1 * sx + vz * cx;
+      const x3 = x1 * cy + z2 * sy;
+      const z3 = -x1 * sy + z2 * cy;
+      return [x3, y2, z3];
+    }
+
+    // ---------------------------------------------------------
+    // 欠片生成・更新
+    // ---------------------------------------------------------
+    function spawnShard(isAmbient) {
+      const progress = state === 'playing' ? clamp(elapsed / GAME_DURATION, 0, 1) : 0;
+
+      // 種類抽選
+      let kind = 'normal';
+      const r = Math.random();
+      const solarChance = 0.08 + progress * 0.09;
+      const swiftChance = 0.20 + progress * 0.18;
+      if (!isAmbient) {
+        if (r < solarChance) kind = 'solar';
+        else if (r < solarChance + swiftChance) kind = 'swift';
+      } else {
+        if (r < 0.22) kind = 'solar';
+      }
+
+      // 出現方位角（視界寄り55% + 全天45%で爽快感と見回す楽しさを両立）
+      let yaw;
+      if (isAmbient) {
+        yaw = camYaw + (Math.random() - 0.5) * 2.1;
+      } else if (Math.random() < 0.56) {
+        yaw = camYaw + (Math.random() - 0.5) * 2.05;
+      } else {
+        yaw = Math.random() * Math.PI * 2;
+      }
+
+      const dist = 10 + Math.random() * 5.8;
+      const startY = isAmbient ? 4 + Math.random() * 9 : 11.5 + Math.random() * 5.5;
+
+      // 落下パターン
+      const patterns = ['straight', 'sway', 'spiral', 'glide'];
+      const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+
+      const speedScale = isAmbient ? 0.42 : (1.0 + progress * 1.25);
+      let baseFall = (1.55 + Math.random() * 0.95) * speedScale;
+      if (kind === 'swift') baseFall *= 1.32;
+      if (kind === 'solar') baseFall *= 0.88;
+
+      let colorCore, colorEdge, colorGlow, countValue, baseScore, mesh, sizeScale;
+      if (kind === 'solar') {
+        colorCore = [255, 250, 210];
+        colorEdge = [255, 198, 92];
+        colorGlow = [255, 214, 110];
+        countValue = 3;
+        baseScore = 300;
+        mesh = MESH_SOLAR;
+        sizeScale = 1.22;
+      } else if (kind === 'swift') {
+        colorCore = [255, 214, 198];
+        colorEdge = [255, 112, 108];
+        colorGlow = [255, 128, 104];
+        countValue = 1;
+        baseScore = 180;
+        mesh = MESH_SWIFT;
+        sizeScale = 1.04;
+      } else {
+        colorCore = [244, 248, 255];
+        colorEdge = [166, 208, 255];
+        colorGlow = [212, 228, 255];
+        countValue = 1;
+        baseScore = 100;
+        mesh = MESH_NORMAL;
+        sizeScale = 1.0;
+      }
+
+      const x0 = Math.sin(yaw) * dist;
+      const z0 = Math.cos(yaw) * dist;
+
+      shards.push({
+        id: nextShardId++,
+        kind: kind,
+        mesh: mesh,
+        ambient: !!isAmbient,
+        anchorYaw: yaw,
+        dist: dist,
+        x: x0,
+        y: startY,
+        z: z0,
+        age: 0,
+        fallSpeed: baseFall,
+        pattern: pattern,
+        swayAmp: 0.7 + Math.random() * 1.4,
+        swayFreq: 1.0 + Math.random() * 1.6,
+        swayPhase: Math.random() * Math.PI * 2,
+        driftYaw: (Math.random() < 0.5 ? 1 : -1) * (0.08 + Math.random() * 0.14),
+        rx: Math.random() * Math.PI * 2,
+        ry: Math.random() * Math.PI * 2,
+        rz: Math.random() * Math.PI * 2,
+        vrx: (Math.random() - 0.5) * 1.8,
+        vry: (kind === 'solar' ? 1.8 : 1.0) + Math.random() * 1.1,
+        vrz: (Math.random() - 0.5) * 1.2,
+        size: sizeScale * (0.94 + Math.random() * 0.18),
+        colorCore: colorCore,
+        colorEdge: colorEdge,
+        colorGlow: colorGlow,
+        countValue: countValue,
+        baseScore: baseScore,
+        trail: [],
+        // 当たり判定用（毎フレーム描画時に更新）
+        screenVisible: false,
+        screenX: 0,
+        screenY: 0,
+        screenR: 0,
+        screenZ: 999
+      });
+    }
+
+    function spawnShootingStar() {
+      const yaw = camYaw + (Math.random() - 0.5) * 2.4;
+      const elev = 0.25 + Math.random() * 0.65;
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      shootingStars.push({
+        yaw: yaw,
+        elev: elev,
+        dyaw: dir * (0.42 + Math.random() * 0.35),
+        delev: -(0.12 + Math.random() * 0.15),
+        life: 0,
+        maxLife: 0.55 + Math.random() * 0.45
+      });
+    }
+
+    function spawnBurst(sx, sy, color, count, power) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const spd = (55 + Math.random() * 165) * power;
+        particles.push({
+          x: sx,
+          y: sy,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          size: 1.8 + Math.random() * 3.4,
+          life: 0,
+          maxLife: 0.42 + Math.random() * 0.42,
+          color: color
+        });
+      }
+      ripples.push({
+        x: sx,
+        y: sy,
+        r: 6,
+        maxR: 54 * power,
+        life: 0,
+        maxLife: 0.52,
+        color: color,
+        width: 2.6
+      });
+    }
+
+    function spawnFloatText(sx, sy, text, color, scale) {
+      floatTexts.push({
+        x: sx,
+        y: sy,
+        vy: -56,
+        text: text,
+        color: color,
+        scale: scale || 1,
+        life: 0,
+        maxLife: 0.92
+      });
+    }
+
+    // ---------------------------------------------------------
+    // ゲーム進行・操作ハンドラ
+    // ---------------------------------------------------------
+    function resize() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      canvas.width = Math.max(1, Math.floor(vw * dpr));
+      canvas.height = Math.max(1, Math.floor(vh * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const baseDim = Math.min(vw, vh);
+      fov = clamp(baseDim * 0.86, 320, 760);
+    }
+
+    function startGame() {
+      unlockAudio();
+      playStartSound();
+
+      state = 'playing';
+      elapsed = 0;
+      spawnTimer = 0.25;
+      lastSecondTick = GAME_DURATION;
+      collectedCount = 0;
+      score = 0;
+      combo = 0;
+      maxCombo = 0;
+      comboTimer = 0;
+      dawnTarget = 0.04;
+      pulseFlash = 0.14;
+      hintTimer = 5.5;
+      hasPlayerInteractedHint = false;
+
+      shards.length = 0;
+      particles.length = 0;
+      flyingOrbs.length = 0;
+      ripples.length = 0;
+      floatTexts.length = 0;
+
+      camYaw = 0;
+      camPitch = 0.24;
+      velYaw = 0;
+      velPitch = 0;
+
+      // 最初に気持ちよく見える位置へ3つ配置
+      for (let i = 0; i < 4; i++) {
+        spawnShard(false);
+        const s = shards[shards.length - 1];
+        s.y = 4.2 + i * 2.1;
+        const yawSpread = -0.58 + i * 0.38;
+        s.anchorYaw = yawSpread;
+        s.x = Math.sin(yawSpread) * s.dist;
+        s.z = Math.cos(yawSpread) * s.dist;
+      }
+
+      titleOverlay.classList.remove('visible');
+      resultOverlay.classList.remove('visible');
+      overlayScrim.classList.remove('visible');
+      hud.classList.add('visible');
+      hintToast.classList.add('visible');
+      updateHUD();
+    }
+
+    function finishGame() {
+      state = 'result';
+      const rank = getRank(collectedCount);
+      dawnTarget = rank.dawn;
+      playEndSound(rank.dawn);
+
+      const isNewBest = saveBest(collectedCount, score, rank.name);
+
+      hud.classList.remove('visible');
+      hintToast.classList.remove('visible');
+      hudTimer.classList.remove('urgent');
+
+      rankSwatch.style.background = rank.swatch;
+      rankName.textContent = rank.name;
+      rankDesc.textContent = rank.desc;
+      resCount.textContent = String(collectedCount);
+      resMaxCombo.textContent = String(maxCombo);
+      resMaxMult.textContent = 'x' + getComboMultiplier(maxCombo).toFixed(1);
+      resScore.textContent = String(score);
+      newBestBadge.textContent = isNewBest ? '✦ 自己ベスト更新 ✦' : '';
+
+      // 結果画面の背景を昇る太陽方向へゆったり向ける
+      velYaw = 0.04;
+      velPitch = 0;
+
+      overlayScrim.classList.add('visible');
+      resultOverlay.classList.add('visible');
+
+      // 朝焼けスケールピンを少し遅らせて滑らかに移動
+      dawnScalePin.style.left = '0%';
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          dawnScalePin.style.left = Math.round(clamp(rank.dawn, 0.04, 0.98) * 100) + '%';
+        });
+      });
+    }
+
+    function updateHUD() {
+      hudCount.textContent = String(collectedCount);
+      const remain = Math.max(0, GAME_DURATION - elapsed);
+      hudTime.textContent = String(Math.ceil(remain));
+      timerBar.style.transform = 'scaleX(' + clamp(remain / GAME_DURATION, 0, 1).toFixed(4) + ')';
+
+      if (remain <= 12 && state === 'playing') {
+        hudTimer.classList.add('urgent');
+      } else {
+        hudTimer.classList.remove('urgent');
+      }
+
+      if (combo >= 2 && comboTimer > 0) {
+        hudCombo.classList.add('active');
+        comboCountEl.textContent = combo + '連続';
+        comboMultEl.textContent = 'x' + getComboMultiplier(combo).toFixed(1);
+        comboBar.style.transform = 'scaleX(' + clamp(comboTimer / COMBO_WINDOW, 0, 1).toFixed(4) + ')';
+      } else {
+        hudCombo.classList.remove('active');
+      }
+    }
+
+    function bumpCountEl() {
+      hudCount.classList.remove('bump');
+      void hudCount.offsetWidth;
+      hudCount.classList.add('bump');
+      setTimeout(function () {
+        hudCount.classList.remove('bump');
+      }, 160);
+    }
+
+    function collectShardAt(px, py) {
+      if (state !== 'playing') return;
+
+      const touchBonus = pointerType === 'touch' ? 10 : 0;
+      let bestIdx = -1;
+      let bestScore = Infinity;
+
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i];
+        if (!s.screenVisible) continue;
+        const dx = px - s.screenX;
+        const dy = py - s.screenY;
+        const dist = Math.hypot(dx, dy);
+        const hitR = Math.max(30, s.screenR * 2.15) + touchBonus;
+        if (dist <= hitR) {
+          // 中心への近さを優先、同程度なら手前を優先
+          const metric = dist / hitR + s.screenZ * 0.015;
+          if (metric < bestScore) {
+            bestScore = metric;
+            bestIdx = i;
+          }
+        }
+      }
+
+      if (bestIdx === -1) {
+        // 空タップはペナルティなし、静かな波紋フィードバック
+        ripples.push({
+          x: px,
+          y: py,
+          r: 4,
+          maxR: 26,
+          life: 0,
+          maxLife: 0.36,
+          color: [220, 232, 255],
+          width: 1.2
+        });
+        return;
+      }
+
+      const s = shards[bestIdx];
+      shards.splice(bestIdx, 1);
+
+      // ヒントを早めにフェード
+      if (!hasPlayerInteractedHint) {
+        hasPlayerInteractedHint = true;
+        hintTimer = Math.min(hintTimer, 1.2);
+      }
+
+      // コンボ & スコア計算
+      if (comboTimer > 0) {
+        combo += 1;
+      } else {
+        combo = 1;
+      }
+      comboTimer = COMBO_WINDOW;
+      if (combo > maxCombo) maxCombo = combo;
+
+      const mult = getComboMultiplier(combo);
+      collectedCount += s.countValue;
+      const gained = Math.round(s.baseScore * mult);
+      score += gained;
+
+      // 明るさ更新（集めるほど夜明けが近づく）
+      dawnTarget = clamp((collectedCount / 58) * 0.9 + (elapsed / GAME_DURATION) * 0.1, 0.04, 1.0);
+      pulseFlash = Math.min(0.26, pulseFlash + (s.kind === 'solar' ? 0.18 : 0.06));
+
+      // エフェクト
+      const burstCount = s.kind === 'solar' ? 22 : (s.kind === 'swift' ? 16 : 12);
+      const power = s.kind === 'solar' ? 1.45 : (combo >= 6 ? 1.2 : 1.0);
+      spawnBurst(s.screenX, s.screenY, s.colorGlow, burstCount, power);
+
+      // 左上のスコア表示へ吸い込まれる光の玉
+      flyingOrbs.push({
+        sx: s.screenX,
+        sy: s.screenY,
+        cx: (s.screenX + 68) * 0.5 + (Math.random() - 0.5) * 90,
+        cy: Math.min(s.screenY, 80) - 40 - Math.random() * 50,
+        tx: 62,
+        ty: 34,
+        t: 0,
+        duration: 0.48 + Math.random() * 0.14,
+        color: s.colorGlow,
+        size: s.kind === 'solar' ? 7 : 5
+      });
+
+      const label = s.countValue > 1 ? '+' + s.countValue + ' 太陽!' : '+' + s.countValue;
+      spawnFloatText(s.screenX, s.screenY - 12, label, s.colorGlow, s.kind === 'solar' ? 1.22 : 1.0);
+      if (combo >= 3 && (combo % 3 === 0 || s.kind === 'solar')) {
+        spawnFloatText(s.screenX, s.screenY - 34, combo + 'コンボ  x' + mult.toFixed(1), [255, 222, 162], 0.92);
+      }
+
+      playCollectSound(s.kind, combo);
+      bumpCountEl();
+      updateHUD();
+    }
+
+    // Pointer Events（スマホタッチ & PCマウス統一）
+    canvas.addEventListener('pointerdown', function (e) {
+      if (activePointerId !== null) return;
+      unlockAudio();
+      activePointerId = e.pointerId;
+      pointerType = e.pointerType || 'mouse';
+      downX = e.clientX;
+      downY = e.clientY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      downTime = performance.now();
+      isDragging = false;
+      velYaw = 0;
+      velPitch = 0;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch (err) {}
+    });
+
+    canvas.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'mouse') {
+        hoverX = e.clientX;
+        hoverY = e.clientY;
+        hasMovedMouse = true;
+      }
+
+      if (activePointerId !== e.pointerId) return;
+
+      const totalDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (!isDragging && totalDist >= TAP_MOVE_THRESHOLD) {
+        isDragging = true;
+        canvas.classList.add('dragging');
+      }
+
+      if (isDragging) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        // 画面サイズに応じた自然な回転感度
+        const sens = 2.15 / Math.max(360, Math.min(vw, vh));
+        camYaw = wrapAngle(camYaw + dx * sens);
+        camPitch = clamp(camPitch + dy * sens, PITCH_MIN, PITCH_MAX);
+        velYaw = dx * sens * 14;
+        velPitch = dy * sens * 14;
+      }
+
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    function endPointer(e, canceled) {
+      if (activePointerId !== e.pointerId) return;
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch (err) {}
+      canvas.classList.remove('dragging');
+
+      const duration = performance.now() - downTime;
+      const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+      const shouldTap = !canceled && !isDragging && moved < TAP_MOVE_THRESHOLD && duration <= TAP_MAX_MS;
+
+      activePointerId = null;
+      isDragging = false;
+
+      if (shouldTap && state === 'playing') {
+        collectShardAt(e.clientX, e.clientY);
+      }
+    }
+
+    canvas.addEventListener('pointerup', function (e) {
+      endPointer(e, false);
+    });
+
+    canvas.addEventListener('pointercancel', function (e) {
+      endPointer(e, true);
+    });
+
+    canvas.addEventListener('pointerleave', function () {
+      hasMovedMouse = false;
+      canvas.classList.remove('hover-shard');
+    });
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+    window.addEventListener('resize', resize);
+
+    // ---------------------------------------------------------
+    // 更新ループ
+    // ---------------------------------------------------------
+    function update(dt) {
+      totalTime += dt;
+
+      // タイトル中・リザルト中はゆったり空を巡る
+      if (state === 'title') {
+        dawnTarget = 0.14 + Math.sin(totalTime * 0.22) * 0.04;
+        if (activePointerId === null) {
+          camYaw = wrapAngle(camYaw + dt * 0.045 + velYaw * dt);
+          camPitch = clamp(camPitch + velPitch * dt, PITCH_MIN, PITCH_MAX);
+          velYaw *= Math.exp(-3.6 * dt);
+          velPitch *= Math.exp(-3.6 * dt);
+        }
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && shards.length < 6) {
+          spawnShard(true);
+          spawnTimer = 1.1 + Math.random() * 0.7;
+        }
+      } else if (state === 'result') {
+        if (activePointerId === null) {
+          // 太陽方向（yaw=0）付近をゆったり揺らす
+          const targetYaw = Math.sin(totalTime * 0.18) * 0.42;
+          camYaw = wrapAngle(camYaw + (wrapAngle(targetYaw - camYaw) * 0.35 + velYaw) * dt);
+          camPitch = clamp(camPitch + (0.20 - camPitch) * 0.4 * dt + velPitch * dt, PITCH_MIN, PITCH_MAX);
+          velYaw *= Math.exp(-3.0 * dt);
+          velPitch *= Math.exp(-3.0 * dt);
+        }
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && shards.length < 5) {
+          spawnShard(true);
+          spawnTimer = 1.4 + Math.random() * 0.9;
+        }
+      } else if (state === 'playing') {
+        elapsed += dt;
+
+        // 慣性回転
+        if (activePointerId === null) {
+          camYaw = wrapAngle(camYaw + velYaw * dt);
+          camPitch = clamp(camPitch + velPitch * dt, PITCH_MIN, PITCH_MAX);
+          const damping = Math.exp(-5.8 * dt);
+          velYaw *= damping;
+          velPitch *= damping;
+        }
+
+        // ヒント消去
+        if (hintTimer > 0) {
+          hintTimer -= dt;
+          if (hintTimer <= 0) {
+            hintToast.classList.remove('visible');
+          }
+        }
+
+        // コンボ減衰
+        if (comboTimer > 0) {
+          comboTimer -= dt;
+          if (comboTimer <= 0) {
+            comboTimer = 0;
+            combo = 0;
+          }
+        }
+
+        // 残り時間に応じた出現加速
+        const p = clamp(elapsed / GAME_DURATION, 0, 1);
+        const maxShards = Math.round(lerp(7, 19, p));
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && shards.length < maxShards) {
+          spawnShard(false);
+          // 終盤はときおり2個同時に降りてくる
+          if (p > 0.55 && Math.random() < 0.32 && shards.length < maxShards) {
+            spawnShard(false);
+          }
+          const baseInterval = lerp(1.02, 0.34, Math.pow(p, 0.85));
+          spawnTimer = baseInterval * (0.76 + Math.random() * 0.48);
+        }
+
+        // ラスト10秒の控えめなカウント音
+        const remainSec = Math.ceil(Math.max(0, GAME_DURATION - elapsed));
+        if (remainSec <= 10 && remainSec > 0 && remainSec < lastSecondTick) {
+          lastSecondTick = remainSec;
+          playTickSound();
+        }
+
+        // 時間経過でも微かに空が白む
+        const floorDawn = p * 0.16;
+        if (dawnTarget < floorDawn) dawnTarget = floorDawn;
+
+        if (elapsed >= GAME_DURATION) {
+          elapsed = GAME_DURATION;
+          updateHUD();
+          finishGame();
+        } else {
+          updateHUD();
+        }
+      }
+
+      // 空の明るさを滑らかに追従
+      dawnCurrent += (dawnTarget - dawnCurrent) * Math.min(1, dt * 2.4);
+      pulseFlash = Math.max(0, pulseFlash - dt * 0.55);
+
+      // 雲移動
+      for (let i = 0; i < clouds.length; i++) {
+        clouds[i].yaw = wrapAngle(clouds[i].yaw + clouds[i].speed * dt);
+      }
+
+      // 流れ星
+      shootingTimer -= dt;
+      if (shootingTimer <= 0 && dawnCurrent < 0.65) {
+        spawnShootingStar();
+        shootingTimer = 4.5 + Math.random() * 7.5;
+      }
+      for (let i = shootingStars.length - 1; i >= 0; i--) {
+        const st = shootingStars[i];
+        st.life += dt;
+        st.yaw = wrapAngle(st.yaw + st.dyaw * dt);
+        st.elev += st.delev * dt;
+        if (st.life >= st.maxLife) shootingStars.splice(i, 1);
+      }
+
+      // 欠片更新
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i];
+        s.age += dt;
+        s.y -= s.fallSpeed * dt;
+        s.rx += s.vrx * dt;
+        s.ry += s.vry * dt;
+        s.rz += s.vrz * dt;
+
+        let curYaw = s.anchorYaw;
+        let curDist = s.dist;
+        if (s.pattern === 'sway') {
+          curYaw += Math.sin(s.age * s.swayFreq + s.swayPhase) * (s.swayAmp / curDist);
+        } else if (s.pattern === 'spiral') {
+          const ang = s.age * s.swayFreq * 1.3 + s.swayPhase;
+          curYaw += Math.cos(ang) * (s.swayAmp * 0.85 / curDist);
+          curDist += Math.sin(ang) * s.swayAmp * 0.65;
+        } else if (s.pattern === 'glide') {
+          curYaw += s.driftYaw * s.age;
+        }
+
+        s.x = Math.sin(curYaw) * curDist;
+        s.z = Math.cos(curYaw) * curDist;
+
+        // 光の尾を記録
+        s.trail.push([s.x, s.y, s.z]);
+        if (s.trail.length > 9) s.trail.shift();
+
+        // 地平線下に落ちたら静かに消える
+        if (s.y < -0.6) {
+          if (s.screenVisible) {
+            ripples.push({
+              x: s.screenX,
+              y: s.screenY,
+              r: 2,
+              maxR: 28,
+              life: 0,
+              maxLife: 0.45,
+              color: s.colorGlow,
+              width: 1.5
+            });
+          }
+          shards.splice(i, 1);
+        }
+      }
+
+      // パーティクル更新
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life += dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= Math.exp(-3.2 * dt);
+        pt.vy = pt.vy * Math.exp(-3.2 * dt) + 85 * dt;
+        if (pt.life >= pt.maxLife) particles.splice(i, 1);
+      }
+
+      // 吸い込み光球
+      for (let i = flyingOrbs.length - 1; i >= 0; i--) {
+        const orb = flyingOrbs[i];
+        orb.t += dt / orb.duration;
+        if (orb.t >= 1) {
+          flyingOrbs.splice(i, 1);
+        }
+      }
+
+      // 波紋
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.life += dt;
+        if (rp.life >= rp.maxLife) ripples.splice(i, 1);
+      }
+
+      // フロートテキスト
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i];
+        ft.life += dt;
+        ft.y += ft.vy * dt;
+        ft.vy *= Math.exp(-2.8 * dt);
+        if (ft.life >= ft.maxLife) floatTexts.splice(i, 1);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 描画
+    // ---------------------------------------------------------
+    function drawSkyAndAtmosphere(sky, cosY, sinY, cosP, sinP) {
+      // 地平線の画面Y座標（回転に完全連動）
+      const horizonY = vh * 0.5 + Math.tan(camPitch) * fov;
+      const clampHorizonY = clamp(horizonY, -vh * 1.5, vh * 2.2);
+
+      // 天空グラデーション
+      const skyGrad = ctx.createLinearGradient(0, Math.min(0, clampHorizonY - vh * 1.15), 0, Math.max(vh * 0.35, clampHorizonY));
+      skyGrad.addColorStop(0.0, rgb(sky.zenith));
+      skyGrad.addColorStop(0.55, rgb(sky.mid));
+      skyGrad.addColorStop(1.0, rgb(sky.horizon));
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, vw, vh);
+
+      // 太陽方向（yaw = 0）の朝焼けドームと昇る太陽
+      const sunElev = lerp(-0.11, 0.115, dawnCurrent);
+      const sunPos = projectPoint(0, Math.sin(sunElev) * 40, Math.cos(sunElev) * 40, cosY, sinY, cosP, sinP);
+      const sunHorizon = projectPoint(0, 0, 40, cosY, sinY, cosP, sinP);
+
+      // 太陽方位に近づくほど強く輝く水平線の朝焼け帯
+      const facingSun = Math.max(0, Math.cos(camYaw));
+      if (facingSun > 0.05) {
+        const gx = sunHorizon.visible ? sunHorizon.sx : (sunHorizon.cx > 0 ? vw * 1.1 : -vw * 0.1);
+        const gy = clamp(horizonY, vh * 0.05, vh * 1.2);
+        const glowR = Math.max(vw, vh) * (0.48 + dawnCurrent * 0.45);
+        const dome = ctx.createRadialGradient(gx, gy, glowR * 0.04, gx, gy, glowR);
+        const domeAlpha = (0.16 + dawnCurrent * 0.62) * Math.pow(facingSun, 0.8);
+        dome.addColorStop(0, rgb(sky.glow, domeAlpha));
+        dome.addColorStop(0.42, rgb(sky.horizon, domeAlpha * 0.55));
+        dome.addColorStop(1, rgb(sky.horizon, 0));
+        ctx.fillStyle = dome;
+        ctx.fillRect(0, 0, vw, vh);
+      }
+
+      // 星空（明るくなるにつれて静かに溶ける）
+      if (dawnCurrent < 0.96) {
+        ctx.save();
+        for (let i = 0; i < stars.length; i++) {
+          const st = stars[i];
+          const vis = clamp((st.fadeAt - dawnCurrent) / 0.32, 0, 1);
+          if (vis <= 0.01) continue;
+          const p = projectPoint(st.x * 50, st.y * 50, st.z * 50, cosY, sinY, cosP, sinP);
+          if (!p.visible || p.sx < -8 || p.sx > vw + 8 || p.sy < -8 || p.sy > vh + 8) continue;
+          const twinkle = 0.72 + 0.28 * Math.sin(totalTime * st.speed + st.phase);
+          const alpha = vis * st.bright * twinkle;
+          ctx.fillStyle = rgb(st.color, alpha);
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, st.size, 0, Math.PI * 2);
+          ctx.fill();
+          if (st.isVenus) {
+            ctx.fillStyle = rgb(st.color, alpha * 0.32);
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, st.size * 3.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // 流れ星
+      for (let i = 0; i < shootingStars.length; i++) {
+        const ss = shootingStars[i];
+        const t = ss.life / ss.maxLife;
+        const alpha = Math.sin(t * Math.PI) * (1 - dawnCurrent * 0.85) * 0.75;
+        if (alpha <= 0.02) continue;
+        const h1 = projectPoint(
+          Math.sin(ss.yaw) * Math.cos(ss.elev) * 45,
+          Math.sin(ss.elev) * 45,
+          Math.cos(ss.yaw) * Math.cos(ss.elev) * 45,
+          cosY, sinY, cosP, sinP
+        );
+        const h2 = projectPoint(
+          Math.sin(ss.yaw - ss.dyaw * 0.22) * Math.cos(ss.elev - ss.delev * 0.22) * 45,
+          Math.sin(ss.elev - ss.delev * 0.22) * 45,
+          Math.cos(ss.yaw - ss.dyaw * 0.22) * Math.cos(ss.elev - ss.delev * 0.22) * 45,
+          cosY, sinY, cosP, sinP
+        );
+        if (h1.visible && h2.visible) {
+          const grad = ctx.createLinearGradient(h1.sx, h1.sy, h2.sx, h2.sy);
+          grad.addColorStop(0, 'rgba(255,250,235,' + alpha.toFixed(3) + ')');
+          grad.addColorStop(1, 'rgba(255,250,235,0)');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(h1.sx, h1.sy);
+          ctx.lineTo(h2.sx, h2.sy);
+          ctx.stroke();
+        }
+      }
+
+      // 薄明光線（ゴッドレイ）
+      if (sunPos.visible && dawnCurrent > 0.28) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rayStrength = (dawnCurrent - 0.28) / 0.72;
+        const rayLen = Math.max(vw, vh) * 0.75;
+        for (let i = 0; i < 6; i++) {
+          const angle = -Math.PI * 0.85 + i * 0.26 + Math.sin(totalTime * 0.25 + i * 1.4) * 0.04;
+          const spread = 0.075 + (i % 2) * 0.03;
+          const grad = ctx.createLinearGradient(
+            sunPos.sx, sunPos.sy,
+            sunPos.sx + Math.cos(angle) * rayLen,
+            sunPos.sy + Math.sin(angle) * rayLen
+          );
+          grad.addColorStop(0, rgb(sky.glow, rayStrength * 0.14));
+          grad.addColorStop(1, rgb(sky.glow, 0));
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(sunPos.sx, sunPos.sy);
+          ctx.lineTo(sunPos.sx + Math.cos(angle - spread) * rayLen, sunPos.sy + Math.sin(angle - spread) * rayLen);
+          ctx.lineTo(sunPos.sx + Math.cos(angle + spread) * rayLen, sunPos.sy + Math.sin(angle + spread) * rayLen);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 太陽本体（明るさに応じて地平線から顔を出す）
+      if (sunPos.visible && dawnCurrent > 0.18) {
+        const sunVis = clamp((dawnCurrent - 0.18) / 0.55, 0, 1);
+        const sunR = clamp(Math.min(vw, vh) * 0.055 * (0.78 + dawnCurrent * 0.32), 20, 46);
+        const halo = ctx.createRadialGradient(sunPos.sx, sunPos.sy, sunR * 0.2, sunPos.sx, sunPos.sy, sunR * 4.4);
+        halo.addColorStop(0, 'rgba(255, 252, 224, ' + (sunVis * 0.92).toFixed(3) + ')');
+        halo.addColorStop(0.24, rgb(sky.glow, sunVis * 0.58));
+        halo.addColorStop(0.6, rgb(sky.horizon, sunVis * 0.18));
+        halo.addColorStop(1, rgb(sky.horizon, 0));
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(sunPos.sx, sunPos.sy, sunR * 4.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255, 251, 232, ' + (sunVis * 0.96).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(sunPos.sx, sunPos.sy, sunR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 漂う薄雲
+      for (let i = 0; i < clouds.length; i++) {
+        const cl = clouds[i];
+        const cp = projectPoint(
+          Math.sin(cl.yaw) * Math.cos(cl.elev) * 42,
+          Math.sin(cl.elev) * 42,
+          Math.cos(cl.yaw) * Math.cos(cl.elev) * 42,
+          cosY, sinY, cosP, sinP
+        );
+        if (!cp.visible) continue;
+        const cw = cl.width * cp.scale * 38;
+        const ch = cl.height * cp.scale * 38;
+        if (cp.sx + cw < 0 || cp.sx - cw > vw || cp.sy + ch < 0 || cp.sy - ch > vh) continue;
+        ctx.save();
+        ctx.translate(cp.sx, cp.sy);
+        ctx.scale(1, clamp(ch / Math.max(1, cw), 0.12, 0.45));
+        const grad = ctx.createRadialGradient(0, 0, cw * 0.06, 0, 0, cw);
+        grad.addColorStop(0, rgb(sky.cloud, cl.alpha * (0.55 + dawnCurrent * 0.45)));
+        grad.addColorStop(1, rgb(sky.cloud, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, cw, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 遠景の稜線シルエット（360度連続投影）
+      const ridgePoints = [];
+      const steps = 64;
+      const halfSpan = Math.PI * 0.47;
+      for (let i = 0; i <= steps; i++) {
+        const relAngle = -halfSpan + (i / steps) * (halfSpan * 2);
+        const worldAngle = wrapAngle(camYaw + relAngle);
+        // mountains配列を角度で補間
+        const norm = ((worldAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const fIdx = (norm / (Math.PI * 2)) * mountains.length;
+        const i0 = Math.floor(fIdx) % mountains.length;
+        const i1 = (i0 + 1) % mountains.length;
+        const frac = fIdx - Math.floor(fIdx);
+        const h = lerp(mountains[i0].height, mountains[i1].height, frac);
+
+        const p = projectPoint(
+          Math.sin(worldAngle) * 30,
+          Math.sin(h) * 30,
+          Math.cos(worldAngle) * 30,
+          cosY, sinY, cosP, sinP
+        );
+        if (p.visible) {
+          ridgePoints.push([p.sx, p.sy]);
+        }
+      }
+
+      if (ridgePoints.length >= 2) {
+        const waterLineY = clamp(horizonY, 0, vh + 120);
+        const first = ridgePoints[0];
+        const last = ridgePoints[ridgePoints.length - 1];
+        ctx.beginPath();
+        ctx.moveTo(-20, waterLineY + 6);
+        if (first[0] > -20) ctx.lineTo(-20, first[1]);
+        for (let i = 0; i < ridgePoints.length; i++) {
+          ctx.lineTo(ridgePoints[i][0], ridgePoints[i][1]);
+        }
+        if (last[0] < vw + 20) ctx.lineTo(vw + 20, last[1]);
+        ctx.lineTo(vw + 20, waterLineY + 6);
+        ctx.closePath();
+        ctx.fillStyle = rgb(sky.mountain);
+        ctx.fill();
+
+        // 逆光のリムライト
+        if (dawnCurrent > 0.14) {
+          ctx.beginPath();
+          if (first[0] > -20) {
+            ctx.moveTo(-20, first[1]);
+            ctx.lineTo(first[0], first[1]);
+          } else {
+            ctx.moveTo(first[0], first[1]);
+          }
+          for (let i = 1; i < ridgePoints.length; i++) {
+            ctx.lineTo(ridgePoints[i][0], ridgePoints[i][1]);
+          }
+          if (last[0] < vw + 20) ctx.lineTo(vw + 20, last[1]);
+          ctx.strokeStyle = rgb(sky.rim, 0.22 + dawnCurrent * 0.45);
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+      }
+
+      // 暁の水面（地平線より下）
+      if (horizonY < vh + 2) {
+        const wy = Math.max(-4, horizonY);
+        const waterGrad = ctx.createLinearGradient(0, wy, 0, vh);
+        waterGrad.addColorStop(0, rgb(sky.horizon, 0.72));
+        waterGrad.addColorStop(0.28, rgb(sky.water, 0.96));
+        waterGrad.addColorStop(1, rgb(sky.mountain, 1));
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(0, wy, vw, vh - wy + 4);
+
+        // 水面の朝焼けのきらめき（太陽方向）
+        if (facingSun > 0.08) {
+          const sxCenter = sunHorizon.visible ? sunHorizon.sx : (sunHorizon.cx > 0 ? vw * 1.05 : -vw * 0.05);
+          const bands = 14;
+          for (let i = 0; i < bands; i++) {
+            const frac = (i + 0.5) / bands;
+            const by = wy + 4 + frac * frac * (vh - wy + 20);
+            if (by > vh) break;
+            const bw = (18 + frac * 110) * (0.65 + 0.35 * Math.sin(totalTime * 2.1 + i * 1.7));
+            const alpha = (1 - frac * 0.65) * (0.12 + dawnCurrent * 0.42) * facingSun;
+            ctx.fillStyle = rgb(sky.glow, alpha);
+            ctx.fillRect(sxCenter - bw * 0.5, by, bw, 1.5 + frac * 2.2);
+          }
+        }
+      }
+    }
+
+    function drawShards(cosY, sinY, cosP, sinP) {
+      // 奥から手前へソート
+      const renderList = [];
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i];
+        const centerProj = projectPoint(s.x, s.y, s.z, cosY, sinY, cosP, sinP);
+        if (!centerProj.visible) {
+          s.screenVisible = false;
+          s.screenZ = centerProj.cz;
+          continue;
+        }
+        const radius = clamp(s.size * 0.85 * centerProj.scale, 10, 68);
+        if (centerProj.sx < -radius * 3 || centerProj.sx > vw + radius * 3 ||
+            centerProj.sy < -radius * 3 || centerProj.sy > vh + radius * 3) {
+          s.screenVisible = false;
+          s.screenZ = centerProj.cz;
+          continue;
+        }
+        s.screenVisible = true;
+        s.screenX = centerProj.sx;
+        s.screenY = centerProj.sy;
+        s.screenR = radius;
+        s.screenZ = centerProj.cz;
+        renderList.push(s);
+      }
+
+      renderList.sort(function (a, b) {
+        return b.screenZ - a.screenZ;
+      });
+
+      // PCマウスホバー確認
+      let hoveredId = -1;
+      if (state === 'playing' && hasMovedMouse && !isDragging) {
+        let minD = Infinity;
+        for (let i = renderList.length - 1; i >= 0; i--) {
+          const s = renderList[i];
+          const d = Math.hypot(hoverX - s.screenX, hoverY - s.screenY);
+          const hitR = Math.max(30, s.screenR * 2.15);
+          if (d <= hitR && d < minD) {
+            minD = d;
+            hoveredId = s.id;
+          }
+        }
+        if (hoveredId !== -1) canvas.classList.add('hover-shard');
+        else canvas.classList.remove('hover-shard');
+      } else if (state !== 'playing') {
+        canvas.classList.remove('hover-shard');
+      }
+
+      // 光源方向（右斜め上から朝日が差す）
+      const lightDir = [0.45, 0.72, -0.52];
+
+      for (let i = 0; i < renderList.length; i++) {
+        const s = renderList[i];
+        const fadeIn = clamp(s.age / 0.35, 0, 1);
+
+        // 1. 光の尾（トレイル）
+        if (s.trail.length >= 2) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          for (let j = 1; j < s.trail.length; j++) {
+            const p0 = projectPoint(s.trail[j - 1][0], s.trail[j - 1][1], s.trail[j - 1][2], cosY, sinY, cosP, sinP);
+            const p1 = projectPoint(s.trail[j][0], s.trail[j][1], s.trail[j][2], cosY, sinY, cosP, sinP);
+            if (!p0.visible || !p1.visible) continue;
+            const frac = j / s.trail.length;
+            ctx.strokeStyle = rgb(s.colorGlow, frac * frac * 0.45 * fadeIn);
+            ctx.lineWidth = Math.max(1, frac * s.screenR * 0.34);
+            ctx.beginPath();
+            ctx.moveTo(p0.sx, p0.sy);
+            ctx.lineTo(p1.sx, p1.sy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 2. 背後グロー（加算合成）
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.92 + 0.14 * Math.sin(totalTime * (s.kind === 'solar' ? 5.2 : 3.4) + s.id);
+        const glowR = s.screenR * (s.kind === 'solar' ? 2.55 : 2.1) * pulse;
+        const glow = ctx.createRadialGradient(s.screenX, s.screenY, s.screenR * 0.12, s.screenX, s.screenY, glowR);
+        glow.addColorStop(0, rgb(s.colorCore, 0.72 * fadeIn));
+        glow.addColorStop(0.35, rgb(s.colorGlow, 0.34 * fadeIn));
+        glow.addColorStop(1, rgb(s.colorGlow, 0));
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(s.screenX, s.screenY, glowR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 3. 太陽の欠片には光の輪（3D風リング）
+        if (s.kind === 'solar') {
+          ctx.save();
+          ctx.translate(s.screenX, s.screenY);
+          ctx.rotate(s.age * 0.9);
+          ctx.scale(1, 0.42 + 0.18 * Math.sin(s.age * 2.2));
+          ctx.strokeStyle = 'rgba(255, 238, 168, ' + (0.78 * fadeIn).toFixed(3) + ')';
+          ctx.lineWidth = Math.max(1.4, s.screenR * 0.08);
+          ctx.beginPath();
+          ctx.arc(0, 0, s.screenR * 1.48, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. 3D多面体メッシュの透視投影 & フラットシェーディング
+        const wVerts = [];
+        const pVerts = [];
+        for (let v = 0; v < s.mesh.verts.length; v++) {
+          const lv = s.mesh.verts[v];
+          const rv = rotateLocal(lv[0] * s.size, lv[1] * s.size, lv[2] * s.size, s.rx, s.ry, s.rz);
+          const wx = s.x + rv[0];
+          const wy = s.y + rv[1];
+          const wz = s.z + rv[2];
+          wVerts.push([wx, wy, wz]);
+          pVerts.push(projectPoint(wx, wy, wz, cosY, sinY, cosP, sinP));
+        }
+
+        const faceList = [];
+        for (let f = 0; f < s.mesh.faces.length; f++) {
+          const tri = s.mesh.faces[f];
+          const a = pVerts[tri[0]];
+          const b = pVerts[tri[1]];
+          const c = pVerts[tri[2]];
+          if (!a.visible || !b.visible || !c.visible) continue;
+
+          // スクリーン空間の符号付き面積で背面カリング
+          const area = (b.sx - a.sx) * (c.sy - a.sy) - (b.sy - a.sy) * (c.sx - a.sx);
+          if (area >= 0) continue;
+
+          // ワールド外向き法線 (v × u)
+          const wa = wVerts[tri[0]];
+          const wb = wVerts[tri[1]];
+          const wc = wVerts[tri[2]];
+          const ux = wb[0] - wa[0], uy = wb[1] - wa[1], uz = wb[2] - wa[2];
+          const vx = wc[0] - wa[0], vy = wc[1] - wa[1], vz = wc[2] - wa[2];
+          let nx = vy * uz - vz * uy;
+          let ny = vz * ux - vx * uz;
+          let nz = vx * uy - vy * ux;
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          nx /= nLen; ny /= nLen; nz /= nLen;
+
+          const diff = clamp((nx * lightDir[0] + ny * lightDir[1] + nz * lightDir[2]) * 0.5 + 0.5, 0, 1);
+          const depth = (a.cz + b.cz + c.cz) / 3;
+          faceList.push({ a: a, b: b, c: c, diff: diff, depth: depth });
+        }
+
+        faceList.sort(function (f1, f2) {
+          return f2.depth - f1.depth;
+        });
+
+        for (let f = 0; f < faceList.length; f++) {
+          const fl = faceList[f];
+          const col = lerpColor(s.colorEdge, s.colorCore, 0.28 + fl.diff * 0.72);
+          ctx.fillStyle = rgb(col, 0.94 * fadeIn);
+          ctx.beginPath();
+          ctx.moveTo(fl.a.sx, fl.a.sy);
+          ctx.lineTo(fl.b.sx, fl.b.sy);
+          ctx.lineTo(fl.c.sx, fl.c.sy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, ' + ((0.28 + fl.diff * 0.5) * fadeIn).toFixed(3) + ')';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        }
+
+        // 5. PCホバー照準リング
+        if (s.id === hoveredId) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 248, 222, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(s.screenX, s.screenY, s.screenR * 1.55 + Math.sin(totalTime * 7) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 視界外の欠片を知らせる画面端の繊細な光の印
+    function drawEdgeIndicators(cosY, sinY, cosP, sinP) {
+      if (state !== 'playing') return;
+      const offscreen = [];
+      const pad = 28;
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i];
+        const p = projectPoint(s.x, s.y, s.z, cosY, sinY, cosP, sinP);
+        const inside = p.visible && p.sx >= pad && p.sx <= vw - pad && p.sy >= pad && p.sy <= vh - pad;
+        if (inside) continue;
+
+        let dx = p.cx;
+        let dy = -p.cy;
+        if (Math.hypot(dx, dy) < 0.001) {
+          dx = s.x * cosY - s.z * sinY;
+          dy = 0;
+        }
+        const angle = Math.atan2(dy, dx);
+        const priority = s.kind === 'solar' ? 0 : (s.y * 0.1 + 1);
+        offscreen.push({ s: s, angle: angle, priority: priority });
+      }
+
+      offscreen.sort(function (a, b) {
+        return a.priority - b.priority;
+      });
+
+      const maxShow = Math.min(5, offscreen.length);
+      const rx = vw * 0.5 - pad;
+      const ry = vh * 0.5 - (pad + 42);
+
+      for (let i = 0; i < maxShow; i++) {
+        const item = offscreen[i];
+        const s = item.s;
+        const a = item.angle;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        // 画面の内側矩形へクランプ
+        const tx = Math.abs(ca) > 0.001 ? rx / Math.abs(ca) : Infinity;
+        const ty = Math.abs(sa) > 0.001 ? ry / Math.abs(sa) : Infinity;
+        const t = Math.min(tx, ty);
+        const ix = vw * 0.5 + ca * t;
+        const iy = vh * 0.5 + sa * t;
+
+        const pulse = s.kind === 'solar' ? 0.72 + 0.28 * Math.sin(totalTime * 7) : 0.62;
+        const sz = s.kind === 'solar' ? 9 : 6.2;
+
+        ctx.save();
+        ctx.translate(ix, iy);
+        ctx.rotate(a);
+        ctx.fillStyle = rgb(s.colorGlow, pulse);
+        ctx.beginPath();
+        ctx.moveTo(sz, 0);
+        ctx.lineTo(-sz * 0.65, -sz * 0.58);
+        ctx.lineTo(-sz * 0.3, 0);
+        ctx.lineTo(-sz * 0.65, sz * 0.58);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawEffects() {
+      // 波紋
+      for (let i = 0; i < ripples.length; i++) {
+        const rp = ripples[i];
+        const t = rp.life / rp.maxLife;
+        const r = lerp(rp.r, rp.maxR, 1 - Math.pow(1 - t, 3));
+        ctx.strokeStyle = rgb(rp.color, (1 - t) * 0.65);
+        ctx.lineWidth = rp.width * (1 - t * 0.6);
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // パーティクル
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < particles.length; i++) {
+        const pt = particles[i];
+        const t = pt.life / pt.maxLife;
+        ctx.fillStyle = rgb(pt.color, (1 - t) * 0.92);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, Math.max(0.6, pt.size * (1 - t * 0.65)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // スコアへ飛ぶ光の玉
+      for (let i = 0; i < flyingOrbs.length; i++) {
+        const o = flyingOrbs[i];
+        const t = clamp(o.t, 0, 1);
+        const e = t * t * (3 - 2 * t);
+        const u = 1 - e;
+        const x = u * u * o.sx + 2 * u * e * o.cx + e * e * o.tx;
+        const y = u * u * o.sy + 2 * u * e * o.cy + e * e * o.ty;
+        const g = ctx.createRadialGradient(x, y, 0.5, x, y, o.size * 2.5);
+        g.addColorStop(0, 'rgba(255,252,235,0.95)');
+        g.addColorStop(0.5, rgb(o.color, 0.55));
+        g.addColorStop(1, rgb(o.color, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, o.size * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // フロートテキスト
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < floatTexts.length; i++) {
+        const ft = floatTexts[i];
+        const t = ft.life / ft.maxLife;
+        const alpha = t < 0.2 ? t / 0.2 : Math.max(0, 1 - (t - 0.2) / 0.8);
+        const pxSize = Math.round(16 * ft.scale);
+        ctx.font = '700 ' + pxSize + 'px "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(12, 16, 32, ' + (alpha * 0.55).toFixed(3) + ')';
+        ctx.fillText(ft.text, ft.x, ft.y + 1.5);
+        ctx.fillStyle = rgb(ft.color, alpha);
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.restore();
+
+      // 収集時のごく繊細な光の脈動
+      if (pulseFlash > 0.005) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255, 214, 152, ' + (pulseFlash * 0.45).toFixed(3) + ')';
+        ctx.fillRect(0, 0, vw, vh);
+        ctx.restore();
+      }
+    }
+
+    function render() {
+      const cosY = Math.cos(-camYaw);
+      const sinY = Math.sin(-camYaw);
+      const cosP = Math.cos(camPitch);
+      const sinP = Math.sin(camPitch);
+
+      const sky = sampleSky(dawnCurrent);
+      drawSkyAndAtmosphere(sky, cosY, sinY, cosP, sinP);
+      drawShards(cosY, sinY, cosP, sinP);
+      drawEdgeIndicators(cosY, sinY, cosP, sinP);
+      drawEffects();
+    }
+
+    // ---------------------------------------------------------
+    // メインループ
+    // ---------------------------------------------------------
+    let lastFrameTime = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(frame);
+    }
+
+    // 起動
+    resize();
+    initWorld();
+    loadBest();
+    for (let i = 0; i < 4; i++) {
+      spawnShard(true);
+      shards[i].y = 2.8 + i * 2.2;
+    }
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
