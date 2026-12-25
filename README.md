@@ -23,6 +23,7 @@ AIで作る小さなアプリ100本チャレンジ。毎日ひとつ、ゲーム
 | 4 | [AI三者会議](apps/004-ai-roundtable/) | 討論アプリ |
 | 5 | [たこ焼きスターバトル](apps/005-takoyaki-star-battle/) | 論理パズル |
 | 6 | [イブのプレゼント配達](apps/006-christmas-present-delivery/) | 物理ミニゲーム |
+| 7 | [画像アセット密度書き出し機](apps/007-asset-density-exporter/) | 実用ツール |
 | 番外編 | [夜明けを集めろ](apps/extra-yoake-wo-atsumero/) | AI指揮者実験（Gemini系AI作） |
 
 ## 作品の追加手順
