@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>台本タイマー＆プロンプター</title>
+<style>
+  :root{
+    --bg:#101114;
+    --panel:#17181e;
+    --panel-2:#1d1e26;
+    --line:#2a2b35;
+    --text:#f3f2ee;
+    --muted:#a3a4ad;
+    --faint:#6f7079;
+    --accent:#ffb224;
+    --accent-ink:#1a1200;
+    --danger:#ff5a4e;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(900px 420px at 85% -120px, rgba(255,178,36,.09), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;
+    line-height:1.6;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  button,input,textarea{font:inherit;color:inherit}
+  button{cursor:pointer;min-height:44px}
+  button:focus-visible,input:focus-visible,textarea:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:20px 18px 48px}
+
+  /* ---- header ---- */
+  .head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 18px}
+  .rec{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
+    border-radius:999px;padding:5px 13px;font-size:12px;letter-spacing:.18em;color:var(--muted);
+    background:var(--panel)}
+  .rec .dot{width:9px;height:9px;border-radius:50%;background:var(--danger);
+    box-shadow:0 0 10px rgba(255,90,78,.8);animation:blink 1.6s ease-in-out infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+  .head p{margin:0;font-size:clamp(17px,2.6vw,22px);font-weight:700;letter-spacing:.01em}
+  .head p span{color:var(--accent)}
+
+  .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.85fr);gap:16px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .panel h2{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.14em;color:var(--muted)}
+  .stack{display:grid;gap:16px}
+
+  /* ---- script input ---- */
+  textarea{
+    width:100%;min-height:300px;resize:vertical;
+    background:#0c0d10;border:1px solid var(--line);border-radius:10px;
+    padding:16px;font-size:17px;line-height:1.9;
+  }
+  textarea::placeholder{color:var(--faint)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .row.between{justify-content:space-between}
+  .btn{
+    background:var(--panel-2);border:1px solid var(--line);border-radius:10px;
+    padding:9px 16px;font-size:14px;font-weight:600;color:var(--text);
+  }
+  .btn:hover{border-color:#3d3e4b}
+  .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.ghost{background:transparent;color:var(--muted)}
+  .btn.preset[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .start-btn{
+    width:100%;margin-top:14px;border:none;border-radius:12px;
+    background:var(--accent);color:var(--accent-ink);
+    font-size:19px;font-weight:800;letter-spacing:.06em;padding:16px;
+    box-shadow:0 8px 28px rgba(255,178,36,.22);
+  }
+  .start-btn:hover{filter:brightness(1.06)}
+  .start-btn:disabled{box-shadow:none}
+  .note{font-size:12px;color:var(--faint);margin:12px 0 0}
+
+  /* ---- stats ---- */
+  .big-time{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+  .big-time .label{font-size:13px;color:var(--muted);letter-spacing:.1em}
+  .big-time .value{font-size:clamp(38px,6vw,52px);font-weight:800;line-height:1.1;
+    font-variant-numeric:tabular-nums;color:var(--accent)}
+  .big-time .sub{color:var(--muted);font-size:14px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .stat{background:#0c0d10;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat .k{font-size:11px;color:var(--muted);letter-spacing:.08em}
+  .stat .v{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.35}
+  .stat .v small{font-size:12px;color:var(--muted);font-weight:600}
+
+  /* ---- sliders / target ---- */
+  .field{margin-top:18px}
+  .field:first-of-type{margin-top:0}
+  .field-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+  .field-head label{font-size:14px;font-weight:700}
+  .field-head .val{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:800;font-size:17px}
+  .field-head .val small{color:var(--muted);font-weight:600;font-size:12px}
+  input[type="range"]{width:100%;accent-color:var(--accent);height:36px;margin:0;cursor:pointer}
+  .scale{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);
+    font-variant-numeric:tabular-nums;margin-top:-4px}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .presets .btn{flex:1;padding:9px 6px;font-size:13px;white-space:nowrap}
+  .target-inputs{display:flex;align-items:center;gap:8px}
+  .target-inputs input[type="number"]{
+    width:76px;background:#0c0d10;border:1px solid var(--line);border-radius:10px;
+    padding:10px;font-size:17px;text-align:center;font-variant-numeric:tabular-nums;min-height:48px;
+  }
+  .target-inputs .unit{color:var(--muted);font-size:14px}
+  .target-result{
+    margin-top:12px;background:#0c0d10;border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;font-size:14px;display:none;
+  }
+  .target-result.show{display:block}
+  .target-result strong{color:var(--accent);font-variant-numeric:tabular-nums}
+  .target-result p{margin:2px 0}
+
+  /* ---- line breakdown ---- */
+  .table-panel{margin-top:16px}
+  .table-scroll{max-height:340px;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  thead th{
+    position:sticky;top:0;background:var(--panel-2);text-align:left;
+    font-size:11px;letter-spacing:.1em;color:var(--muted);padding:9px 12px;z-index:1;
+  }
+  tbody td{padding:8px 12px;border-top:1px solid #22232c;vertical-align:top}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.idx{color:var(--faint);font-variant-numeric:tabular-nums;width:1%;white-space:nowrap}
+  td.body{color:#d8d7d2;word-break:break-all}
+  tr.pause td.body{color:var(--accent);font-size:13px}
+  .empty-msg{color:var(--faint);font-size:14px;padding:16px 12px;text-align:center}
+
+  footer{margin-top:22px;text-align:center;font-size:12px;color:var(--faint)}
+
+  /* ---- prompter overlay ---- */
+  .prompter{
+    position:fixed;inset:0;z-index:50;background:#000;color:#fff;
+    display:none;flex-direction:column;
+  }
+  .prompter.open{display:flex}
+  .p-progress{height:5px;background:#262626;flex:none}
+  .p-progress .bar{height:100%;width:0;background:var(--accent);transition:width .15s linear}
+  .p-top{
+    flex:none;display:flex;justify-content:space-between;align-items:center;gap:12px;
+    padding:10px 16px;font-variant-numeric:tabular-nums;font-size:15px;color:#cfcfcf;
+  }
+  .p-top .times{display:flex;gap:18px}
+  .p-top b{color:#fff;font-weight:700}
+  .p-state{font-size:12px;letter-spacing:.16em;color:var(--accent);min-width:76px;text-align:right}
+  .p-viewport{position:relative;flex:1;overflow:hidden;cursor:pointer}
+  .p-scroll{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .p-scroll::-webkit-scrollbar{display:none}
+  .p-text{
+    max-width:920px;margin:0 auto;padding:46vh 28px 52vh;
+    font-weight:700;line-height:1.9;letter-spacing:.02em;
+  }
+  .p-text .pl{min-height:1.9em;word-break:break-all}
+  .p-text.mirror{transform:scaleX(-1)}
+  .p-guide{
+    position:absolute;left:0;right:0;top:50%;height:0;pointer-events:none;
+  }
+  .p-guide::before,.p-guide::after{
+    content:"";position:absolute;top:0;width:34px;height:2px;background:var(--accent);opacity:.9;
+  }
+  .p-guide::before{left:0}
+  .p-guide::after{right:0}
+  .p-guide .line{
+    position:absolute;left:44px;right:44px;top:0;height:1px;
+    background:repeating-linear-gradient(90deg,rgba(255,178,36,.35) 0 8px,transparent 8px 16px);
+  }
+  .p-paused{
+    position:absolute;top:16px;left:50%;transform:translateX(-50%);
+    background:rgba(255,178,36,.95);color:var(--accent-ink);font-weight:800;font-size:14px;
+    border-radius:999px;padding:6px 18px;display:none;pointer-events:none;letter-spacing:.1em;
+  }
+  .p-paused.show{display:block}
+  .p-count{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.55);pointer-events:none;
+  }
+  .p-count.show{display:flex}
+  .p-count span{font-size:min(34vw,220px);font-weight:800;color:var(--accent);line-height:1;
+    font-variant-numeric:tabular-nums}
+  .p-done{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.78);padding:20px;
+  }
+  .p-done.show{display:flex}
+  .p-done .card{text-align:center;max-width:420px;width:100%}
+  .p-done h3{margin:0 0 8px;font-size:clamp(30px,7vw,44px);letter-spacing:.06em}
+  .p-done .measured{color:#cfcfcf;font-size:16px;margin:0 0 6px}
+  .p-done .measured b{color:var(--accent);font-size:26px;font-variant-numeric:tabular-nums}
+  .p-done .diff{color:#9a9a9a;font-size:13px;margin:0 0 22px}
+  .p-done .row{justify-content:center}
+  .p-done .btn{background:#1c1c1c;border-color:#3a3a3a;color:#fff;padding:12px 22px;font-size:16px}
+  .p-done .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:800}
+
+  .p-controls{
+    flex:none;background:#0d0d0d;border-top:1px solid #262626;
+    padding:12px 16px calc(12px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:center;
+  }
+  .p-controls .group{display:flex;align-items:center;gap:10px}
+  .p-controls .btn{background:#1c1c1c;border-color:#3a3a3a;color:#fff;padding:10px 18px;font-size:15px}
+  .p-controls .btn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);
+    font-weight:800;min-width:118px}
+  .p-controls label{font-size:12px;color:#bdbdbd;letter-spacing:.06em;white-space:nowrap}
+  .p-controls .val{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700;
+    font-size:14px;min-width:64px}
+  .p-controls input[type="range"]{width:130px}
+  .mirror-toggle[aria-pressed="true"]{background:var(--accent)!important;border-color:var(--accent)!important;
+    color:var(--accent-ink)!important;font-weight:800}
+
+  @media (max-width:860px){
+    .grid{grid-template-columns:1fr}
+    textarea{min-height:240px}
+    .p-text{padding-left:20px;padding-right:20px}
+    .p-controls{gap:8px 14px;justify-content:flex-start}
+    .p-controls input[type="range"]{width:104px}
+    .p-top{font-size:13px;padding:8px 12px}
+    .p-top .times{gap:12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .rec .dot{animation:none}
+    .p-progress .bar{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="rec"><span class="dot" aria-hidden="true"></span>REC</span>
+    <p>台本を貼って、<span>時間を測って</span>、そのまま読む。</p>
+  </div>
+
+  <div class="grid">
+    <!-- 台本入力 -->
+    <section class="panel" aria-labelledby="h-script">
+      <div class="row between">
+        <h2 id="h-script" style="margin:0">台本</h2>
+        <div class="row">
+          <button type="button" class="btn ghost" id="btn-sample">サンプルに戻す</button>
+          <button type="button" class="btn ghost" id="btn-clear">クリア</button>
+        </div>
+      </div>
+      <div style="height:12px"></div>
+      <label for="script" class="note" style="display:block;margin:0 0 8px">
+        ここに台本を貼り付けてください。空行は「間（ポーズ）」として1秒で換算します。
+      </label>
+      <textarea id="script" placeholder="台本をここに貼り付け…" spellcheck="false"></textarea>
+      <button type="button" class="start-btn" id="btn-start">▶ プロンプター開始</button>
+      <p class="note">台本はこのブラウザの中だけで処理され、サーバーへ送信されることはありません。入力内容はこの端末のブラウザに保存され、再読み込みで復元されます。</p>
+    </section>
+
+    <div class="stack">
+      <!-- 統計 -->
+      <section class="panel" aria-labelledby="h-stats">
+        <h2 id="h-stats">推定読み上げ時間</h2>
+        <div class="big-time">
+          <span class="value" id="est-time">0:00</span>
+          <span class="sub" id="est-time-ja">約0秒</span>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">文字数（空白・改行除く）</div><div class="v" id="stat-chars">0<small> 字</small></div></div>
+          <div class="stat"><div class="k">文字数（空白・改行含む）</div><div class="v" id="stat-chars-all">0<small> 字</small></div></div>
+          <div class="stat"><div class="k">行数（うち空行）</div><div class="v" id="stat-lines">0<small> 行</small></div></div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="speed">話速</label>
+            <span class="val"><span id="speed-val">350</span> <small>字/分</small></span>
+          </div>
+          <input type="range" id="speed" min="200" max="600" step="10" value="350" />
+          <div class="scale"><span>200</span><span>600</span></div>
+          <div class="presets" role="group" aria-label="話速プリセット">
+            <button type="button" class="btn preset" data-speed="300">ゆっくり 300</button>
+            <button type="button" class="btn preset" data-speed="350">普通 350</button>
+            <button type="button" class="btn preset" data-speed="450">速い 450</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 目標時間 -->
+      <section class="panel" aria-labelledby="h-target">
+        <h2 id="h-target">目標時間に合わせる（任意）</h2>
+        <div class="target-inputs">
+          <input type="number" id="target-min" min="0" max="999" inputmode="numeric" placeholder="0" aria-label="目標時間・分" />
+          <span class="unit">分</span>
+          <input type="number" id="target-sec" min="0" max="59" inputmode="numeric" placeholder="0" aria-label="目標時間・秒" />
+          <span class="unit">秒</span>
+          <button type="button" class="btn ghost" id="btn-target-clear">消す</button>
+        </div>
+        <div class="target-result" id="target-result" aria-live="polite"></div>
+        <p class="note" style="margin-top:10px">目標時間を入れると、必要な話速と、現在の話速で「あと何字 削る／足せるか」を表示します。</p>
+      </section>
+    </div>
+  </div>
+
+  <!-- 行ごとの内訳 -->
+  <section class="panel table-panel" aria-labelledby="h-lines">
+    <h2 id="h-lines">行ごとの内訳（累計は現在の話速）</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th scope="col">#</th><th scope="col">本文</th><th scope="col" class="num">文字数</th><th scope="col" class="num">累計経過</th></tr>
+        </thead>
+        <tbody id="line-rows"></tbody>
+      </table>
+      <div class="empty-msg" id="line-empty" hidden>台本が空です。左の欄に貼り付けると、ここに行ごとの内訳が出ます。</div>
+    </div>
+  </section>
+
+  <footer>空行＝間（ポーズ）1秒換算 ／ プロンプター中はタップで一時停止・再開、Escで終了</footer>
+</div>
+
+<!-- プロンプター -->
+<div class="prompter" id="prompter" role="dialog" aria-modal="true" aria-label="テレプロンプター">
+  <div class="p-progress"><div class="bar" id="p-bar"></div></div>
+  <div class="p-top">
+    <div class="times">
+      <span>経過 <b id="p-elapsed">0:00</b></span>
+      <span>残り <b id="p-remaining">0:00</b></span>
+    </div>
+    <span class="p-state" id="p-state">READY</span>
+  </div>
+
+  <div class="p-viewport" id="p-viewport">
+    <div class="p-scroll" id="p-scroll">
+      <div class="p-text" id="p-text"></div>
+    </div>
+    <div class="p-guide" aria-hidden="true"><span class="line"></span></div>
+    <div class="p-paused" id="p-paused">一時停止中 — タップで再開</div>
+    <div class="p-count" id="p-count" aria-hidden="true"><span id="p-count-num">3</span></div>
+    <div class="p-done" id="p-done">
+      <div class="card">
+        <h3>おつかれさま</h3>
+        <p class="measured">実測時間 <b id="p-measured">0:00</b></p>
+        <p class="diff" id="p-diff"></p>
+        <div class="row">
+          <button type="button" class="btn primary" id="btn-again">もう一度</button>
+          <button type="button" class="btn" id="btn-done-close">終了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="p-controls">
+    <div class="group">
+      <button type="button" class="btn main" id="btn-playpause">一時停止</button>
+      <button type="button" class="btn" id="btn-restart">最初に戻る</button>
+      <button type="button" class="btn" id="btn-exit">終了</button>
+    </div>
+    <div class="group">
+      <label for="p-speed">速度</label>
+      <input type="range" id="p-speed" min="200" max="600" step="10" value="350" />
+      <span class="val"><span id="p-speed-val">350</span> 字/分</span>
+    </div>
+    <div class="group">
+      <label for="p-font">文字サイズ</label>
+      <input type="range" id="p-font" min="24" max="80" step="2" value="40" />
+      <span class="val"><span id="p-font-val">40</span> px</span>
+    </div>
+    <div class="group">
+      <button type="button" class="btn mirror-toggle" id="btn-mirror" aria-pressed="false">左右反転（ミラー）</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var SAMPLE = [
+    "はじめまして、今日はこのチャンネルをご覧いただきありがとうございます。",
+    "この動画では、毎日の暮らしを少しだけ便利にする小さな工夫を紹介します。",
+    "",
+    "まずは、身近なところから始めてみましょう。",
+    "難しい準備は必要ありません。手元にあるもので十分です。",
+    "最後まで見ていただけるとうれしいです。",
+    "それでは、さっそく始めていきましょう！"
+  ].join("\n");
+
+  var LS = { script:"prompter.script", speed:"prompter.speed", font:"prompter.font",
+             mirror:"prompter.mirror", tmin:"prompter.tmin", tsec:"prompter.tsec" };
+  function lsGet(k){ try{ return window.localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ window.localStorage.setItem(k,v); }catch(e){} }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var el = {
+    script:$("script"), btnClear:$("btn-clear"), btnSample:$("btn-sample"), btnStart:$("btn-start"),
+    estTime:$("est-time"), estJa:$("est-time-ja"),
+    statChars:$("stat-chars"), statCharsAll:$("stat-chars-all"), statLines:$("stat-lines"),
+    speed:$("speed"), speedVal:$("speed-val"),
+    targetMin:$("target-min"), targetSec:$("target-sec"),
+    targetResult:$("target-result"), btnTargetClear:$("btn-target-clear"),
+    lineRows:$("line-rows"), lineEmpty:$("line-empty"),
+    prompter:$("prompter"), pBar:$("p-bar"), pElapsed:$("p-elapsed"), pRemaining:$("p-remaining"),
+    pState:$("p-state"), pViewport:$("p-viewport"), pScroll:$("p-scroll"), pText:$("p-text"),
+    pPaused:$("p-paused"), pCount:$("p-count"), pCountNum:$("p-count-num"),
+    pDone:$("p-done"), pMeasured:$("p-measured"), pDiff:$("p-diff"),
+    btnPlayPause:$("btn-playpause"), btnRestart:$("btn-restart"), btnExit:$("btn-exit"),
+    btnAgain:$("btn-again"), btnDoneClose:$("btn-done-close"),
+    pSpeed:$("p-speed"), pSpeedVal:$("p-speed-val"),
+    pFont:$("p-font"), pFontVal:$("p-font-val"), btnMirror:$("btn-mirror")
+  };
+  var presetBtns = Array.prototype.slice.call(document.querySelectorAll(".preset"));
+
+  /* ---------- helpers ---------- */
+  function charCount(s){ return Array.from(s).length; }
+  function nonSpaceCount(s){ return Array.from(s.replace(/\s/g,"")).length; }
+  function fmtTime(sec){
+    sec = Math.max(0, Math.round(sec));
+    var h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+    var ss = (s<10?"0":"")+s;
+    if(h>0){ return h+":"+((m<10?"0":"")+m)+":"+ss; }
+    return m+":"+ss;
+  }
+  function fmtJa(sec){
+    sec = Math.round(sec);
+    if(sec<60) return "約"+sec+"秒";
+    var m = Math.floor(sec/60), s = sec%60;
+    return "約"+m+"分"+(s? s+"秒":"");
+  }
+  // Lines with trailing blank lines trimmed; [] when empty.
+  function splitLines(text){
+    var t = text.replace(/\n+$/,"");
+    if(t==="") return [];
+    return t.split("\n");
+  }
+  function analyze(){
+    var text = el.script.value;
+    var lines = splitLines(text);
+    var chars = nonSpaceCount(text);
+    var pauses = 0;
+    lines.forEach(function(l){ if(l.trim()==="") pauses++; });
+    var speed = Number(el.speed.value);
+    var estSec = chars/speed*60 + pauses*1;
+    return { text:text, lines:lines, chars:chars, charsAll:charCount(text),
+             pauses:pauses, speed:speed, estSec:estSec };
+  }
+
+  /* ---------- main panel rendering ---------- */
+  function render(){
+    var a = analyze();
+    el.estTime.textContent = fmtTime(a.estSec);
+    el.estJa.textContent = fmtJa(a.estSec) +
+      (a.pauses ? "（間 "+a.pauses+"回・"+a.pauses+"秒を含む）" : "");
+    el.statChars.innerHTML = a.chars.toLocaleString("ja-JP") + "<small> 字</small>";
+    el.statCharsAll.innerHTML = a.charsAll.toLocaleString("ja-JP") + "<small> 字</small>";
+    el.statLines.innerHTML = a.lines.length.toLocaleString("ja-JP") +
+      "<small> 行（空行 "+a.pauses+"）</small>";
+    el.speedVal.textContent = a.speed;
+    presetBtns.forEach(function(b){
+      b.setAttribute("aria-pressed", Number(b.dataset.speed)===a.speed ? "true" : "false");
+    });
+    el.btnStart.disabled = a.chars===0;
+    renderTarget(a);
+    renderLines(a);
+  }
+
+  function renderTarget(a){
+    var min = parseInt(el.targetMin.value,10); if(isNaN(min)||min<0) min=0;
+    var sec = parseInt(el.targetSec.value,10); if(isNaN(sec)||sec<0) sec=0;
+    var target = min*60+sec;
+    if(target<=0 || a.chars===0){ el.targetResult.className="target-result"; el.targetResult.innerHTML=""; return; }
+    var speakSec = target - a.pauses; // seconds available for actual speech
+    var html = "";
+    if(speakSec<=0){
+      html = "<p>目標時間が短すぎます。間（ポーズ）だけで <strong>"+a.pauses+"秒</strong> かかります。</p>";
+    }else{
+      var needSpeed = Math.round(a.chars/(speakSec/60));
+      var capacity = Math.floor(speakSec/60*a.speed);
+      var diff = capacity - a.chars;
+      html += "<p>目標 <strong>"+fmtTime(target)+"</strong> に収めるには、話速 <strong>約"+needSpeed+"字/分</strong> が必要です。</p>";
+      if(diff>=0){
+        html += "<p>現在の話速（"+a.speed+"字/分）なら、あと約 <strong>"+diff.toLocaleString("ja-JP")+"字</strong> 足せます。</p>";
+      }else{
+        html += "<p>現在の話速（"+a.speed+"字/分）なら、あと約 <strong>"+Math.abs(diff).toLocaleString("ja-JP")+"字</strong> 削ると収まります。</p>";
+      }
+      if(needSpeed>600) html += "<p>※ 必要な話速が速すぎます。台本を削るか目標時間を延ばすのがおすすめです。</p>";
+      if(needSpeed<200) html += "<p>※ かなりゆっくり読む計算です。台本を足す余地があります。</p>";
+    }
+    el.targetResult.innerHTML = html;
+    el.targetResult.className = "target-result show";
+  }
+
+  function renderLines(a){
+    el.lineRows.innerHTML = "";
+    el.lineEmpty.hidden = a.lines.length>0;
+    var cum = 0;
+    a.lines.forEach(function(line,i){
+      var isPause = line.trim()==="";
+      var n = isPause ? 0 : nonSpaceCount(line);
+      cum += isPause ? 1 : n/a.speed*60;
+      var tr = document.createElement("tr");
+      if(isPause) tr.className = "pause";
+      var tdIdx = document.createElement("td"); tdIdx.className="idx"; tdIdx.textContent = i+1;
+      var tdBody = document.createElement("td"); tdBody.className="body";
+      tdBody.textContent = isPause ? "間（ポーズ）＋1秒" : line;
+      var tdNum = document.createElement("td"); tdNum.className="num";
+      tdNum.textContent = isPause ? "—" : n.toLocaleString("ja-JP")+"字";
+      var tdCum = document.createElement("td"); tdCum.className="num";
+      tdCum.textContent = fmtTime(cum);
+      tr.appendChild(tdIdx); tr.appendChild(tdBody); tr.appendChild(tdNum); tr.appendChild(tdCum);
+      el.lineRows.appendChild(tr);
+    });
+  }
+
+  /* ---------- settings persistence ---------- */
+  function saveAll(){
+    lsSet(LS.script, el.script.value);
+    lsSet(LS.speed, el.speed.value);
+    lsSet(LS.font, el.pFont.value);
+    lsSet(LS.mirror, el.btnMirror.getAttribute("aria-pressed"));
+    lsSet(LS.tmin, el.targetMin.value);
+    lsSet(LS.tsec, el.targetSec.value);
+  }
+  function restore(){
+    var saved = lsGet(LS.script);
+    el.script.value = (saved===null) ? SAMPLE : saved;
+    var sp = Number(lsGet(LS.speed));
+    if(sp>=200 && sp<=600) el.speed.value = sp;
+    var f = Number(lsGet(LS.font));
+    if(f>=24 && f<=80) el.pFont.value = f;
+    if(lsGet(LS.mirror)==="true") setMirror(true);
+    var tm = lsGet(LS.tmin), ts = lsGet(LS.tsec);
+    if(tm) el.targetMin.value = tm;
+    if(ts) el.targetSec.value = ts;
+    syncSpeedUI();
+    syncFontUI();
+  }
+
+  /* ---------- events: main ---------- */
+  el.script.addEventListener("input", function(){ saveAll(); render(); });
+  el.btnClear.addEventListener("click", function(){
+    el.script.value=""; saveAll(); render(); el.script.focus();
+  });
+  el.btnSample.addEventListener("click", function(){
+    el.script.value=SAMPLE; saveAll(); render(); el.script.focus();
+  });
+  function setSpeed(v){
+    v = Math.max(200, Math.min(600, Math.round(v/10)*10));
+    el.speed.value = v; el.pSpeed.value = v;
+    syncSpeedUI(); saveAll(); render();
+  }
+  function syncSpeedUI(){
+    el.speedVal.textContent = el.speed.value;
+    el.pSpeedVal.textContent = el.pSpeed.value;
+  }
+  el.speed.addEventListener("input", function(){ setSpeed(Number(el.speed.value)); });
+  presetBtns.forEach(function(b){
+    b.addEventListener("click", function(){ setSpeed(Number(b.dataset.speed)); });
+  });
+  [el.targetMin, el.targetSec].forEach(function(inp){
+    inp.addEventListener("input", function(){ saveAll(); render(); });
+  });
+  el.btnTargetClear.addEventListener("click", function(){
+    el.targetMin.value=""; el.targetSec.value=""; saveAll(); render();
+  });
+
+  /* ---------- prompter ---------- */
+  var P = {
+    open:false, playing:false, counting:false, finished:false,
+    elapsedMs:0, lastTs:null, raf:null, countTimer:null, estSec:0, chars:0, pauses:0
+  };
+
+  function setMirror(on){
+    el.btnMirror.setAttribute("aria-pressed", on ? "true" : "false");
+    el.pText.classList.toggle("mirror", on);
+  }
+  function syncFontUI(){
+    el.pFontVal.textContent = el.pFont.value;
+    el.pText.style.fontSize = el.pFont.value + "px";
+  }
+  function maxScroll(){
+    return Math.max(0, el.pScroll.scrollHeight - el.pScroll.clientHeight);
+  }
+  // px/sec derived from speaking speed and font size: the whole scroll
+  // distance (which grows with font size and wrapping) is spread over the
+  // estimated reading time at the current speed, so the scroll finishes
+  // exactly when the reading should.
+  function pxPerSec(){
+    var totalSec = P.chars / Number(el.pSpeed.value) * 60 + P.pauses;
+    if(totalSec<=0) return 0;
+    return maxScroll()/totalSec;
+  }
+  function buildPrompterText(lines){
+    el.pText.innerHTML = "";
+    lines.forEach(function(line){
+      var d = document.createElement("div");
+      d.className = "pl";
+      d.textContent = line.trim()==="" ? "\u00a0" : line;
+      el.pText.appendChild(d);
+    });
+  }
+  function setStateLabel(){
+    el.pState.textContent = P.finished ? "DONE"
+      : P.counting ? "READY"
+      : P.playing ? "● ON AIR" : "PAUSED";
+    el.btnPlayPause.textContent = P.playing ? "一時停止" : "再生";
+    el.pPaused.classList.toggle("show", P.open && !P.playing && !P.counting && !P.finished);
+  }
+  function updateHud(){
+    var max = maxScroll();
+    var ratio = max>0 ? el.pScroll.scrollTop/max : 0;
+    el.pBar.style.width = (Math.min(1,ratio)*100).toFixed(1)+"%";
+    el.pElapsed.textContent = fmtTime(P.elapsedMs/1000);
+    var remainPx = Math.max(0, max - el.pScroll.scrollTop);
+    var v = pxPerSec();
+    el.pRemaining.textContent = fmtTime(v>0 ? remainPx/v : 0);
+  }
+  function loop(ts){
+    if(!P.open) return;
+    if(P.lastTs===null) P.lastTs = ts;
+    var dt = Math.min(100, ts - P.lastTs);
+    P.lastTs = ts;
+    if(P.playing && !P.counting && !P.finished){
+      P.elapsedMs += dt;
+      el.pScroll.scrollTop += pxPerSec()*dt/1000;
+      if(el.pScroll.scrollTop >= maxScroll()-2 && maxScroll()>0){
+        finishPrompter();
+      }
+    }
+    updateHud();
+    P.raf = window.requestAnimationFrame(loop);
+  }
+  function startCountdown(){
+    P.counting = true; P.playing = false; P.finished = false;
+    el.pDone.classList.remove("show");
+    var n = 3;
+    el.pCountNum.textContent = n;
+    el.pCount.classList.add("show");
+    setStateLabel();
+    window.clearInterval(P.countTimer);
+    P.countTimer = window.setInterval(function(){
+      n--;
+      if(n<=0){
+        window.clearInterval(P.countTimer);
+        el.pCount.classList.remove("show");
+        P.counting = false;
+        P.playing = true;
+        P.lastTs = null;
+        setStateLabel();
+      }else{
+        el.pCountNum.textContent = n;
+      }
+    }, 800);
+  }
+  function resetPrompter(withCountdown){
+    window.clearInterval(P.countTimer);
+    el.pCount.classList.remove("show");
+    el.pDone.classList.remove("show");
+    P.elapsedMs = 0; P.finished = false; P.playing = false; P.counting = false;
+    el.pScroll.scrollTop = 0;
+    updateHud(); setStateLabel();
+    if(withCountdown) startCountdown();
+  }
+  function openPrompter(){
+    var a = analyze();
+    if(a.chars===0) return;
+    P.estSec = a.estSec; P.chars = a.chars; P.pauses = a.pauses;
+    buildPrompterText(a.lines);
+    el.pSpeed.value = el.speed.value; syncSpeedUI(); syncFontUI();
+    el.prompter.classList.add("open");
+    document.body.style.overflow = "hidden";
+    P.open = true; P.lastTs = null;
+    resetPrompter(false);
+    // wait a frame so layout (scrollHeight) is ready, then count down
+    window.requestAnimationFrame(function(){
+      updateHud();
+      startCountdown();
+      el.btnPlayPause.focus();
+    });
+    if(P.raf) window.cancelAnimationFrame(P.raf);
+    P.raf = window.requestAnimationFrame(loop);
+  }
+  function closePrompter(){
+    P.open = false; P.playing = false; P.counting = false;
+    window.clearInterval(P.countTimer);
+    if(P.raf) window.cancelAnimationFrame(P.raf);
+    P.raf = null;
+    el.prompter.classList.remove("open");
+    document.body.style.overflow = "";
+    el.btnStart.focus();
+  }
+  function finishPrompter(){
+    P.finished = true; P.playing = false;
+    var measured = P.elapsedMs/1000;
+    el.pMeasured.textContent = fmtTime(measured);
+    var diff = Math.round(measured - P.estSec);
+    el.pDiff.textContent = "推定 " + fmtTime(P.estSec) + " に対して " +
+      (diff===0 ? "ほぼぴったりでした。" :
+       diff>0 ? diff+"秒 長めでした。" : Math.abs(diff)+"秒 短めでした。") +
+      "（一時停止の時間は除きます）";
+    el.pDone.classList.add("show");
+    setStateLabel(); updateHud();
+  }
+  function togglePlay(){
+    if(!P.open || P.counting || P.finished) return;
+    P.playing = !P.playing;
+    P.lastTs = null;
+    setStateLabel();
+  }
+
+  el.btnStart.addEventListener("click", openPrompter);
+  el.btnExit.addEventListener("click", closePrompter);
+  el.btnDoneClose.addEventListener("click", closePrompter);
+  el.btnPlayPause.addEventListener("click", togglePlay);
+  el.btnRestart.addEventListener("click", function(){ resetPrompter(true); });
+  el.btnAgain.addEventListener("click", function(){ resetPrompter(true); });
+  el.pViewport.addEventListener("click", function(e){
+    if(e.target.closest(".p-done")) return;
+    togglePlay();
+  });
+  el.pSpeed.addEventListener("input", function(){ setSpeed(Number(el.pSpeed.value)); updateHud(); });
+  el.pFont.addEventListener("input", function(){
+    var maxBefore = maxScroll();
+    var ratio = maxBefore>0 ? el.pScroll.scrollTop/maxBefore : 0;
+    syncFontUI(); saveAll();
+    el.pScroll.scrollTop = ratio*maxScroll();
+    updateHud();
+  });
+  el.btnMirror.addEventListener("click", function(){
+    setMirror(el.btnMirror.getAttribute("aria-pressed")!=="true");
+    saveAll();
+  });
+  document.addEventListener("keydown", function(e){
+    if(!P.open) return;
+    if(e.key==="Escape"){ closePrompter(); }
+    else if(e.key===" " && e.target===document.body){ e.preventDefault(); togglePlay(); }
+  });
+  window.addEventListener("resize", function(){ if(P.open) updateHud(); });
+
+  /* ---------- init ---------- */
+  restore();
+  render();
+})();
+</script>
+</body>
+</html>
