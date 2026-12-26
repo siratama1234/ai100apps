@@ -82,6 +82,18 @@
   .start-btn:hover{filter:brightness(1.06)}
   .start-btn:disabled{box-shadow:none}
   .note{font-size:12px;color:var(--faint);margin:12px 0 0}
+  .action-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .action-row .start-btn{flex:1.3 1 210px;width:auto;margin-top:0}
+  .tts-btn{
+    flex:1 1 150px;border:1.5px solid var(--accent);border-radius:12px;
+    background:rgba(255,178,36,.08);color:var(--accent);
+    font-size:16px;font-weight:800;letter-spacing:.04em;padding:14px 12px;
+  }
+  .tts-btn:hover{background:rgba(255,178,36,.16)}
+  .tts-btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+  .tts-btn:disabled{opacity:.45;cursor:not-allowed}
+  .tts-stop-btn{flex:0 1 76px;border-radius:12px;padding:14px 10px}
+  .tts-status{font-size:12px;color:var(--muted);margin:10px 0 0;min-height:1.6em}
 
   /* ---- stats ---- */
   .big-time{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
@@ -134,6 +146,8 @@
   td.idx{color:var(--faint);font-variant-numeric:tabular-nums;width:1%;white-space:nowrap}
   td.body{color:#d8d7d2;word-break:break-all}
   tr.pause td.body{color:var(--accent);font-size:13px}
+  tr.speaking td{background:rgba(255,178,36,.13)}
+  tr.speaking td.body{color:var(--accent);font-weight:700}
   .empty-msg{color:var(--faint);font-size:14px;padding:16px 12px;text-align:center}
 
   footer{margin-top:22px;text-align:center;font-size:12px;color:var(--faint)}
@@ -160,7 +174,11 @@
     max-width:920px;margin:0 auto;padding:46vh 28px 52vh;
     font-weight:700;line-height:1.9;letter-spacing:.02em;
   }
-  .p-text .pl{min-height:1.9em;word-break:break-all}
+  .p-text .pl{min-height:1.9em;word-break:break-all;border-radius:10px;
+    padding:0 .18em;margin:0 -.18em;transition:opacity .25s,color .25s,background .25s}
+  .p-text.tts-on .pl{opacity:.42}
+  .p-text.tts-on .pl.speaking{opacity:1;color:var(--accent);background:rgba(255,178,36,.10)}
+  .p-text .pl.pause-line.speaking::after{content:"（間）";font-size:.45em;letter-spacing:.2em}
   .p-text.mirror{transform:scaleX(-1)}
   .p-guide{
     position:absolute;left:0;right:0;top:50%;height:0;pointer-events:none;
@@ -214,8 +232,10 @@
   .p-controls .val{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700;
     font-size:14px;min-width:64px}
   .p-controls input[type="range"]{width:130px}
-  .mirror-toggle[aria-pressed="true"]{background:var(--accent)!important;border-color:var(--accent)!important;
+  .mirror-toggle[aria-pressed="true"],.tts-toggle[aria-pressed="true"]{
+    background:var(--accent)!important;border-color:var(--accent)!important;
     color:var(--accent-ink)!important;font-weight:800}
+  .p-controls .btn:disabled{opacity:.45;cursor:not-allowed}
 
   @media (max-width:860px){
     .grid{grid-template-columns:1fr}
@@ -226,9 +246,14 @@
     .p-top{font-size:13px;padding:8px 12px}
     .p-top .times{gap:12px}
   }
+  @media (max-width:560px){
+    .action-row{display:grid;grid-template-columns:1fr auto}
+    .action-row .start-btn{grid-column:1/-1}
+  }
   @media (prefers-reduced-motion:reduce){
     .rec .dot{animation:none}
     .p-progress .bar{transition:none}
+    .p-text .pl{transition:none}
   }
 </style>
 </head>
@@ -236,7 +261,7 @@
 <div class="wrap">
   <div class="head">
     <span class="rec"><span class="dot" aria-hidden="true"></span>REC</span>
-    <p>台本を貼って、<span>時間を測って</span>、そのまま読む。</p>
+    <p>台本を貼って、<span>時間を測って</span>、読んで聞く。</p>
   </div>
 
   <div class="grid">
@@ -254,8 +279,13 @@
         ここに台本を貼り付けてください。空行は「間（ポーズ）」として1秒で換算します。
       </label>
       <textarea id="script" placeholder="台本をここに貼り付け…" spellcheck="false"></textarea>
-      <button type="button" class="start-btn" id="btn-start">▶ プロンプター開始</button>
-      <p class="note">台本はこのブラウザの中だけで処理され、サーバーへ送信されることはありません。入力内容はこの端末のブラウザに保存され、再読み込みで復元されます。</p>
+      <div class="action-row">
+        <button type="button" class="start-btn" id="btn-start">▶ プロンプター開始</button>
+        <button type="button" class="tts-btn" id="btn-tts" aria-pressed="false">読み上げ再生</button>
+        <button type="button" class="btn tts-stop-btn" id="btn-tts-stop" disabled>停止</button>
+      </div>
+      <p class="tts-status" id="tts-status" aria-live="polite"></p>
+      <p class="note">読み上げはブラウザ内蔵の音声合成（Web Speech API）を使い、端末内の日本語音声を優先します。オンライン音声しか使えない場合はその旨を表示します。台本の保存と時間計算はこのブラウザの中だけで行われ、入力内容はこの端末のブラウザに保存されて再読み込みで復元されます。</p>
     </section>
 
     <div class="stack">
@@ -317,7 +347,7 @@
     </div>
   </section>
 
-  <footer>空行＝間（ポーズ）1秒換算 ／ プロンプター中はタップで一時停止・再開、Escで終了</footer>
+  <footer>空行＝間（ポーズ）1秒換算 ／ 読み上げ速度は話速スライダー連動 ／ プロンプター中はタップで一時停止・再開、Escで終了</footer>
 </div>
 
 <!-- プロンプター -->
@@ -368,6 +398,9 @@
       <span class="val"><span id="p-font-val">40</span> px</span>
     </div>
     <div class="group">
+      <button type="button" class="btn tts-toggle" id="btn-tts-prompter" aria-pressed="false">読み上げ再生</button>
+    </div>
+    <div class="group">
       <button type="button" class="btn mirror-toggle" id="btn-mirror" aria-pressed="false">左右反転（ミラー）</button>
     </div>
   </div>
@@ -395,6 +428,8 @@
   var $ = function(id){ return document.getElementById(id); };
   var el = {
     script:$("script"), btnClear:$("btn-clear"), btnSample:$("btn-sample"), btnStart:$("btn-start"),
+    btnTts:$("btn-tts"), btnTtsStop:$("btn-tts-stop"), ttsStatus:$("tts-status"),
+    btnTtsPrompter:$("btn-tts-prompter"),
     estTime:$("est-time"), estJa:$("est-time-ja"),
     statChars:$("stat-chars"), statCharsAll:$("stat-chars-all"), statLines:$("stat-lines"),
     speed:$("speed"), speedVal:$("speed-val"),
@@ -463,6 +498,7 @@
     el.btnStart.disabled = a.chars===0;
     renderTarget(a);
     renderLines(a);
+    updateTtsUI();
   }
 
   function renderTarget(a){
@@ -511,6 +547,10 @@
       tr.appendChild(tdIdx); tr.appendChild(tdBody); tr.appendChild(tdNum); tr.appendChild(tdCum);
       el.lineRows.appendChild(tr);
     });
+    // Re-apply the speaking highlight after a re-render (e.g. speed change).
+    if(TTS.active && TTS.currentLine>=0 && el.lineRows.children[TTS.currentLine]){
+      el.lineRows.children[TTS.currentLine].classList.add("speaking");
+    }
   }
 
   /* ---------- settings persistence ---------- */
@@ -538,11 +578,18 @@
   }
 
   /* ---------- events: main ---------- */
-  el.script.addEventListener("input", function(){ saveAll(); render(); });
+  el.script.addEventListener("input", function(){
+    if(TTS.active && TTS.mode==="panel"){
+      stopTTS({notice:"台本が変更されたため、読み上げを停止しました。"});
+    }
+    saveAll(); render();
+  });
   el.btnClear.addEventListener("click", function(){
+    if(TTS.active) stopTTS({notice:"読み上げを停止しました。"});
     el.script.value=""; saveAll(); render(); el.script.focus();
   });
   el.btnSample.addEventListener("click", function(){
+    if(TTS.active) stopTTS({notice:"読み上げを停止しました。"});
     el.script.value=SAMPLE; saveAll(); render(); el.script.focus();
   });
   function setSpeed(v){
@@ -565,9 +612,353 @@
     el.targetMin.value=""; el.targetSec.value=""; saveAll(); render();
   });
 
+  /* ---------- text-to-speech (Web Speech API) ----------
+     The script is spoken by the browser's built-in speechSynthesis.
+     A local (on-device) ja-JP voice is preferred so the text stays on
+     the device; if only an online voice exists, that is shown in the UI.
+     Long scripts are split into short sentence chunks and fed one at a
+     time, which avoids Chrome stopping long utterances partway through,
+     lets the speaking line drive the highlight/scroll, and lets a speed
+     change apply from the next sentence. Blank lines become a 1-second
+     pause chunk, matching the time estimate. */
+  var TTS = {
+    supported: ("speechSynthesis" in window) && ("SpeechSynthesisUtterance" in window),
+    voice:null, voicesLoaded:false,
+    active:false, paused:false, mode:null, // "panel" | "prompter"
+    chunks:[], index:0, generation:0, currentLine:-1, totalLines:0,
+    totalChars:0, spokenChars:0,
+    pauseTimer:null, pauseRemaining:0, pauseStartedAt:0,
+    pendingAdvance:false, keepAlive:null, notice:""
+  };
+
+  // 350 chars/min (the "普通" preset) maps to rate 1.0.
+  function speedToRate(speed){ return Math.max(0.5, Math.min(2, speed/350)); }
+
+  function pickVoice(){
+    if(!TTS.supported) return null;
+    var voices = window.speechSynthesis.getVoices() || [];
+    TTS.voicesLoaded = voices.length>0;
+    var best = null, bestScore = -1;
+    voices.forEach(function(v){
+      var lang = (v.lang||"").replace("_","-").toLowerCase();
+      var score = 0;
+      if(lang==="ja-jp") score += 100;
+      else if(lang.indexOf("ja")===0) score += 80;
+      else return;
+      if(v.localService) score += 50; // keep the script on-device
+      if(v.default) score += 10;
+      if(/google/i.test(v.name||"")) score -= 20; // usually an online voice
+      if(score>bestScore){ bestScore = score; best = v; }
+    });
+    TTS.voice = best;
+    return best;
+  }
+  function voiceDescription(){
+    if(!TTS.voicesLoaded) return "音声を読み込み中…";
+    if(!TTS.voice) return "日本語ボイスが見つからないため、既定の音声で読み上げます";
+    return "音声: " + TTS.voice.name +
+      (TTS.voice.localService ? "（端末内）" : "（オンライン音声）");
+  }
+
+  function splitLongChunk(text, max){
+    if(charCount(text)<=max) return [text];
+    var parts = text.match(/[^、，,]+[、，,]?/g) || [text];
+    var out = [], buf = "";
+    function pushSlices(s){
+      var arr = Array.from(s);
+      for(var i=0;i<arr.length;i+=max) out.push(arr.slice(i,i+max).join(""));
+    }
+    parts.forEach(function(part){
+      if(charCount(part)>max){
+        if(buf){ out.push(buf); buf=""; }
+        pushSlices(part);
+      }else if(charCount(buf+part)>max){
+        if(buf) out.push(buf);
+        buf = part;
+      }else{
+        buf += part;
+      }
+    });
+    if(buf) out.push(buf);
+    return out;
+  }
+  function splitSentences(line){
+    var raw = line.match(/[^。．.!?！？…]+(?:[。．.!?！？…]+[」』）)]*)?/g) || [line];
+    var out = [];
+    raw.forEach(function(s){
+      s = s.trim();
+      if(!s) return;
+      splitLongChunk(s, 48).forEach(function(c){ out.push(c); });
+    });
+    return out;
+  }
+  function buildChunks(lines, fromLine){
+    var chunks = [];
+    for(var i=fromLine;i<lines.length;i++){
+      if(lines[i].trim()===""){
+        chunks.push({type:"pause", line:i, ms:1000, chars:0});
+      }else{
+        (function(lineIdx){
+          splitSentences(lines[lineIdx]).forEach(function(t){
+            chunks.push({type:"speak", line:lineIdx, text:t, chars:nonSpaceCount(t)});
+          });
+        })(i);
+      }
+    }
+    return chunks;
+  }
+
+  function updateTtsUI(){
+    if(!TTS.supported){
+      el.btnTts.disabled = true;
+      el.btnTtsStop.disabled = true;
+      el.btnTtsPrompter.disabled = true;
+      el.btnTts.textContent = "読み上げ再生";
+      el.btnTtsPrompter.textContent = "読み上げ再生";
+      el.btnTts.title = "このブラウザは音声合成に対応していません";
+      el.btnTtsPrompter.title = "このブラウザは音声合成に対応していません";
+      el.ttsStatus.textContent =
+        "このブラウザは音声合成（Web Speech API）に対応していないため、読み上げは使えません。" +
+        "Chrome・Safari・Edgeなどの最新版でお試しください。";
+      return;
+    }
+    var a = analyze();
+    var panelActive = TTS.active && TTS.mode==="panel";
+    el.btnTts.disabled = !panelActive && a.chars===0;
+    el.btnTtsStop.disabled = !panelActive;
+    el.btnTts.textContent = panelActive
+      ? (TTS.paused ? "読み上げ再開" : "読み上げ一時停止")
+      : "読み上げ再生";
+    el.btnTts.setAttribute("aria-pressed", panelActive ? "true" : "false");
+    var prompterOn = !!(typeof P!=="undefined" && P && P.ttsMode);
+    el.btnTtsPrompter.disabled = false;
+    el.btnTtsPrompter.textContent = prompterOn ? "読み上げ停止" : "読み上げ再生";
+    el.btnTtsPrompter.setAttribute("aria-pressed", prompterOn ? "true" : "false");
+
+    var rate = speedToRate(Number(el.speed.value)).toFixed(2);
+    if(panelActive){
+      el.ttsStatus.textContent =
+        (TTS.paused ? "一時停止中" : "読み上げ中") + "：" +
+        (TTS.currentLine+1) + "/" + TTS.totalLines + "行目　" +
+        voiceDescription() + "・rate " + rate +
+        "（話速 " + el.speed.value + "字/分）";
+    }else{
+      el.ttsStatus.textContent =
+        (TTS.notice ? TTS.notice + "　" : "") +
+        voiceDescription() + "・rate " + rate +
+        "（話速 " + el.speed.value + "字/分、スライダーで調整）";
+    }
+  }
+
+  function scrollPrompterToLine(line, instant){
+    var node = el.pText.children[line];
+    if(!node) return;
+    var cRect = el.pScroll.getBoundingClientRect();
+    var nRect = node.getBoundingClientRect();
+    var target = el.pScroll.scrollTop + (nRect.top - cRect.top) -
+      (el.pScroll.clientHeight - nRect.height)/2;
+    target = Math.max(0, Math.min(maxScroll(), target));
+    var reduce = window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(instant || reduce || !el.pScroll.scrollTo){
+      el.pScroll.scrollTop = target;
+    }else{
+      el.pScroll.scrollTo({top:target, behavior:"smooth"});
+    }
+  }
+  function setCurrentLine(line){
+    TTS.currentLine = line;
+    var rows = el.lineRows.children;
+    for(var i=0;i<rows.length;i++){
+      rows[i].classList.toggle("speaking", i===line);
+    }
+    if(TTS.mode==="panel" && rows[line]){
+      var box = el.lineRows.closest(".table-scroll");
+      if(box){
+        var rRect = rows[line].getBoundingClientRect();
+        var bRect = box.getBoundingClientRect();
+        box.scrollTop += (rRect.top - bRect.top) -
+          box.clientHeight/2 + rRect.height/2;
+      }
+    }
+    var pls = el.pText.children;
+    for(var j=0;j<pls.length;j++){
+      pls[j].classList.toggle("speaking", j===line);
+    }
+    if(TTS.mode==="prompter" && typeof P!=="undefined" && P && P.open){
+      scrollPrompterToLine(line, false);
+    }
+    updateTtsUI();
+    if(typeof P!=="undefined" && P && P.open) updateHud();
+  }
+  function clearHighlight(){
+    TTS.currentLine = -1;
+    var rows = el.lineRows.children;
+    for(var i=0;i<rows.length;i++) rows[i].classList.remove("speaking");
+    var pls = el.pText.children;
+    for(var j=0;j<pls.length;j++) pls[j].classList.remove("speaking");
+    el.pText.classList.remove("tts-on");
+  }
+
+  function schedulePause(gen){
+    window.clearTimeout(TTS.pauseTimer);
+    TTS.pauseStartedAt = Date.now();
+    TTS.pauseTimer = window.setTimeout(function(){
+      TTS.pauseTimer = null;
+      if(gen!==TTS.generation || !TTS.active) return;
+      TTS.index++;
+      speakNext(gen);
+    }, TTS.pauseRemaining);
+  }
+  function speakNext(gen){
+    if(gen!==TTS.generation || !TTS.active) return;
+    if(TTS.paused){ TTS.pendingAdvance = true; return; }
+    TTS.pendingAdvance = false;
+    if(TTS.index>=TTS.chunks.length){ finishTTS(); return; }
+    var chunk = TTS.chunks[TTS.index];
+    setCurrentLine(chunk.line);
+    if(chunk.type==="pause"){
+      TTS.pauseRemaining = chunk.ms;
+      schedulePause(gen);
+      return;
+    }
+    var u = new SpeechSynthesisUtterance(chunk.text);
+    u.lang = "ja-JP";
+    if(TTS.voice) u.voice = TTS.voice;
+    u.rate = speedToRate(Number(el.speed.value));
+    u.pitch = 1;
+    var advanced = false;
+    function advance(){
+      if(advanced) return;
+      advanced = true;
+      if(gen!==TTS.generation || !TTS.active) return;
+      TTS.spokenChars += chunk.chars;
+      TTS.index++;
+      speakNext(gen);
+    }
+    u.onend = advance;
+    u.onerror = function(e){
+      if(e && (e.error==="canceled" || e.error==="interrupted")) return;
+      advance();
+    };
+    window.speechSynthesis.speak(u);
+  }
+  function startTTS(mode, fromLine){
+    if(!TTS.supported) return false;
+    var a = analyze();
+    if(a.chars===0) return false;
+    stopTTS({silent:true});
+    pickVoice();
+    var gen = ++TTS.generation;
+    TTS.active = true;
+    TTS.paused = false;
+    TTS.mode = mode;
+    TTS.index = 0;
+    TTS.pendingAdvance = false;
+    TTS.chunks = buildChunks(a.lines, fromLine||0);
+    TTS.totalLines = a.lines.length;
+    TTS.totalChars = 0;
+    TTS.chunks.forEach(function(c){ TTS.totalChars += c.chars; });
+    TTS.spokenChars = 0;
+    TTS.notice = "";
+    el.pText.classList.toggle("tts-on", mode==="prompter");
+    // Chrome can stall long-running speech; a periodic resume() is a
+    // no-op while speaking normally and revives a stalled utterance.
+    window.clearInterval(TTS.keepAlive);
+    TTS.keepAlive = window.setInterval(function(){
+      if(TTS.active && !TTS.paused && window.speechSynthesis.speaking){
+        window.speechSynthesis.resume();
+      }
+    }, 10000);
+    updateTtsUI();
+    speakNext(gen);
+    return true;
+  }
+  function pauseTTS(){
+    if(!TTS.active || TTS.paused) return;
+    TTS.paused = true;
+    if(TTS.pauseTimer){
+      window.clearTimeout(TTS.pauseTimer);
+      TTS.pauseTimer = null;
+      TTS.pauseRemaining = Math.max(0,
+        TTS.pauseRemaining - (Date.now()-TTS.pauseStartedAt));
+    }
+    if(TTS.supported) window.speechSynthesis.pause();
+    updateTtsUI();
+  }
+  function resumeTTS(){
+    if(!TTS.active || !TTS.paused) return;
+    TTS.paused = false;
+    if(TTS.supported) window.speechSynthesis.resume();
+    if(TTS.pendingAdvance){
+      TTS.pendingAdvance = false;
+      speakNext(TTS.generation);
+    }else{
+      var chunk = TTS.chunks[TTS.index];
+      if(chunk && chunk.type==="pause" && !TTS.pauseTimer){
+        schedulePause(TTS.generation);
+      }
+    }
+    updateTtsUI();
+  }
+  function stopTTS(opts){
+    opts = opts || {};
+    TTS.generation++;
+    TTS.active = false;
+    TTS.paused = false;
+    TTS.mode = null;
+    TTS.pendingAdvance = false;
+    window.clearTimeout(TTS.pauseTimer);
+    TTS.pauseTimer = null;
+    window.clearInterval(TTS.keepAlive);
+    TTS.keepAlive = null;
+    if(TTS.supported) window.speechSynthesis.cancel();
+    clearHighlight();
+    if(!opts.silent) TTS.notice = opts.notice || "";
+    updateTtsUI();
+  }
+  function finishTTS(){
+    var mode = TTS.mode;
+    stopTTS({notice:"読み上げが終わりました。"});
+    if(mode==="prompter" && typeof P!=="undefined" && P && P.open){
+      el.pScroll.scrollTop = maxScroll();
+      finishPrompter();
+    }
+  }
+  function ttsRemainingSec(){
+    if(!TTS.active) return 0;
+    var speed = Number(el.pSpeed.value) || Number(el.speed.value);
+    var sec = 0;
+    for(var i=TTS.index;i<TTS.chunks.length;i++){
+      var c = TTS.chunks[i];
+      if(c.type==="pause"){
+        sec += (i===TTS.index && TTS.pauseTimer)
+          ? TTS.pauseRemaining/1000 : c.ms/1000;
+      }else{
+        sec += c.chars/speed*60;
+      }
+    }
+    return sec;
+  }
+
+  el.btnTts.addEventListener("click", function(){
+    if(TTS.active && TTS.mode==="panel"){
+      if(TTS.paused) resumeTTS(); else pauseTTS();
+    }else{
+      startTTS("panel", 0);
+    }
+    updateTtsUI();
+  });
+  el.btnTtsStop.addEventListener("click", function(){
+    stopTTS({notice:"読み上げを停止しました。"});
+  });
+  window.addEventListener("pagehide", function(){
+    if(TTS.supported) window.speechSynthesis.cancel();
+  });
+
   /* ---------- prompter ---------- */
   var P = {
-    open:false, playing:false, counting:false, finished:false,
+    open:false, playing:false, counting:false, finished:false, ttsMode:false,
     elapsedMs:0, lastTs:null, raf:null, countTimer:null, estSec:0, chars:0, pauses:0
   };
 
@@ -595,7 +986,7 @@
     el.pText.innerHTML = "";
     lines.forEach(function(line){
       var d = document.createElement("div");
-      d.className = "pl";
+      d.className = "pl" + (line.trim()==="" ? " pause-line" : "");
       d.textContent = line.trim()==="" ? "\u00a0" : line;
       el.pText.appendChild(d);
     });
@@ -603,18 +994,26 @@
   function setStateLabel(){
     el.pState.textContent = P.finished ? "DONE"
       : P.counting ? "READY"
-      : P.playing ? "● ON AIR" : "PAUSED";
+      : P.playing ? (P.ttsMode ? "● 読み上げ中" : "● ON AIR") : "PAUSED";
     el.btnPlayPause.textContent = P.playing ? "一時停止" : "再生";
     el.pPaused.classList.toggle("show", P.open && !P.playing && !P.counting && !P.finished);
   }
   function updateHud(){
     var max = maxScroll();
-    var ratio = max>0 ? el.pScroll.scrollTop/max : 0;
+    var ratio, remaining;
+    if(P.ttsMode && TTS.active && TTS.mode==="prompter"){
+      // Progress/remaining follow the speech queue, not the scroll pos.
+      ratio = TTS.totalChars>0 ? TTS.spokenChars/TTS.totalChars : 0;
+      remaining = ttsRemainingSec();
+    }else{
+      ratio = max>0 ? el.pScroll.scrollTop/max : 0;
+      var remainPx = Math.max(0, max - el.pScroll.scrollTop);
+      var v = pxPerSec();
+      remaining = v>0 ? remainPx/v : 0;
+    }
     el.pBar.style.width = (Math.min(1,ratio)*100).toFixed(1)+"%";
     el.pElapsed.textContent = fmtTime(P.elapsedMs/1000);
-    var remainPx = Math.max(0, max - el.pScroll.scrollTop);
-    var v = pxPerSec();
-    el.pRemaining.textContent = fmtTime(v>0 ? remainPx/v : 0);
+    el.pRemaining.textContent = fmtTime(remaining);
   }
   function loop(ts){
     if(!P.open) return;
@@ -623,9 +1022,13 @@
     P.lastTs = ts;
     if(P.playing && !P.counting && !P.finished){
       P.elapsedMs += dt;
-      el.pScroll.scrollTop += pxPerSec()*dt/1000;
-      if(el.pScroll.scrollTop >= maxScroll()-2 && maxScroll()>0){
-        finishPrompter();
+      if(!P.ttsMode){
+        // Silent mode: time-based auto-scroll. In TTS mode the scroll
+        // is driven by the speaking line instead (setCurrentLine).
+        el.pScroll.scrollTop += pxPerSec()*dt/1000;
+        if(el.pScroll.scrollTop >= maxScroll()-2 && maxScroll()>0){
+          finishPrompter();
+        }
       }
     }
     updateHud();
@@ -647,7 +1050,11 @@
         P.counting = false;
         P.playing = true;
         P.lastTs = null;
+        if(P.ttsMode && !startTTS("prompter", 0)){
+          P.ttsMode = false;
+        }
         setStateLabel();
+        updateTtsUI();
       }else{
         el.pCountNum.textContent = n;
       }
@@ -657,14 +1064,19 @@
     window.clearInterval(P.countTimer);
     el.pCount.classList.remove("show");
     el.pDone.classList.remove("show");
+    if(TTS.active && TTS.mode==="prompter") stopTTS({silent:true});
+    // P.ttsMode is kept, so "最初に戻る"/"もう一度" restarts the voice
+    // after the countdown when TTS mode was on.
     P.elapsedMs = 0; P.finished = false; P.playing = false; P.counting = false;
     el.pScroll.scrollTop = 0;
-    updateHud(); setStateLabel();
+    updateHud(); setStateLabel(); updateTtsUI();
     if(withCountdown) startCountdown();
   }
   function openPrompter(){
     var a = analyze();
     if(a.chars===0) return;
+    if(TTS.active) stopTTS({silent:true});
+    P.ttsMode = false; // opening the prompter is silent, as before
     P.estSec = a.estSec; P.chars = a.chars; P.pauses = a.pauses;
     buildPrompterText(a.lines);
     el.pSpeed.value = el.speed.value; syncSpeedUI(); syncFontUI();
@@ -682,7 +1094,8 @@
     P.raf = window.requestAnimationFrame(loop);
   }
   function closePrompter(){
-    P.open = false; P.playing = false; P.counting = false;
+    P.open = false; P.playing = false; P.counting = false; P.ttsMode = false;
+    if(TTS.active) stopTTS({silent:true});
     window.clearInterval(P.countTimer);
     if(P.raf) window.cancelAnimationFrame(P.raf);
     P.raf = null;
@@ -706,7 +1119,34 @@
     if(!P.open || P.counting || P.finished) return;
     P.playing = !P.playing;
     P.lastTs = null;
+    if(P.ttsMode && TTS.active && TTS.mode==="prompter"){
+      if(P.playing) resumeTTS(); else pauseTTS();
+    }
     setStateLabel();
+    updateTtsUI();
+  }
+  function currentPrompterLine(){
+    var pls = el.pText.children;
+    if(!pls.length) return 0;
+    var center = el.pScroll.getBoundingClientRect().top +
+      el.pScroll.clientHeight/2;
+    var best = 0, bestDist = Infinity;
+    for(var i=0;i<pls.length;i++){
+      var r = pls[i].getBoundingClientRect();
+      var dist = Math.abs((r.top + r.height/2) - center);
+      if(dist<bestDist){ bestDist = dist; best = i; }
+    }
+    return best;
+  }
+  function estimatedSecBeforeLine(lineIdx){
+    var a = analyze();
+    var speed = Number(el.pSpeed.value) || a.speed;
+    var sec = 0;
+    for(var i=0;i<lineIdx && i<a.lines.length;i++){
+      sec += a.lines[i].trim()===""
+        ? 1 : nonSpaceCount(a.lines[i])/speed*60;
+    }
+    return sec;
   }
 
   el.btnStart.addEventListener("click", openPrompter);
@@ -724,12 +1164,46 @@
     var maxBefore = maxScroll();
     var ratio = maxBefore>0 ? el.pScroll.scrollTop/maxBefore : 0;
     syncFontUI(); saveAll();
-    el.pScroll.scrollTop = ratio*maxScroll();
+    if(P.ttsMode && TTS.currentLine>=0){
+      scrollPrompterToLine(TTS.currentLine, true);
+    }else{
+      el.pScroll.scrollTop = ratio*maxScroll();
+    }
     updateHud();
   });
   el.btnMirror.addEventListener("click", function(){
     setMirror(el.btnMirror.getAttribute("aria-pressed")!=="true");
     saveAll();
+  });
+  el.btnTtsPrompter.addEventListener("click", function(){
+    if(!TTS.supported) return;
+    if(P.ttsMode){
+      // Stop the voice and stay paused at the current position;
+      // pressing 再生 then resumes silent auto-scroll from here.
+      P.ttsMode = false;
+      P.playing = false;
+      window.clearInterval(P.countTimer);
+      el.pCount.classList.remove("show");
+      P.counting = false;
+      stopTTS({notice:"読み上げを停止しました。"});
+      setStateLabel(); updateHud(); updateTtsUI();
+      return;
+    }
+    var fromLine = P.finished ? 0 : currentPrompterLine();
+    window.clearInterval(P.countTimer);
+    el.pCount.classList.remove("show");
+    el.pDone.classList.remove("show");
+    P.counting = false;
+    P.finished = false;
+    P.ttsMode = true;
+    P.playing = true;
+    P.lastTs = null;
+    P.elapsedMs = estimatedSecBeforeLine(fromLine)*1000;
+    if(!startTTS("prompter", fromLine)){
+      P.ttsMode = false;
+      P.playing = false;
+    }
+    setStateLabel(); updateHud(); updateTtsUI();
   });
   document.addEventListener("keydown", function(e){
     if(!P.open) return;
@@ -739,6 +1213,28 @@
   window.addEventListener("resize", function(){ if(P.open) updateHud(); });
 
   /* ---------- init ---------- */
+  if(TTS.supported){
+    pickVoice();
+    // Voices often load asynchronously; re-pick when the list arrives.
+    if(window.speechSynthesis.addEventListener){
+      window.speechSynthesis.addEventListener("voiceschanged", function(){
+        pickVoice();
+        updateTtsUI();
+      });
+    }else{
+      window.speechSynthesis.onvoiceschanged = function(){
+        pickVoice();
+        updateTtsUI();
+      };
+    }
+    // If no voice list ever arrives, stop saying "読み込み中".
+    window.setTimeout(function(){
+      if(!TTS.voice && !TTS.voicesLoaded){
+        TTS.voicesLoaded = true;
+        updateTtsUI();
+      }
+    }, 1500);
+  }
   restore();
   render();
 })();
